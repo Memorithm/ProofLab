@@ -178,7 +178,7 @@ jobs:
       - name: Compare bounded Nat searches in isolation
         id: search
         run: |
-          printf '%s\n' "$" | sudo tee "$PROOFLAB_CGROUP_ROOT/manager/cgroup.procs" >/dev/null
+          printf '%s\n' "$$" | sudo tee "$PROOFLAB_CGROUP_ROOT/manager/cgroup.procs" >/dev/null
           export PROOFLAB_LAKE_BINARY="$(elan which lake)"
           export PROOFLAB_LEAN_RUNTIME_ROOT="$(dirname "$(dirname "$PROOFLAB_LAKE_BINARY")")"
           exec bash scripts/check-search.sh
@@ -251,7 +251,7 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$SEARCH_RECEIPT" =~ ^[0-9a-f]{64}$ ]]
-          printf '%s\n' "$" | sudo tee "$PROOFLAB_CGROUP_ROOT/manager/cgroup.procs" >/dev/null
+          printf '%s\n' "$$" | sudo tee "$PROOFLAB_CGROUP_ROOT/manager/cgroup.procs" >/dev/null
           export PROOFLAB_LAKE_BINARY="$(elan which lake)"
           export PROOFLAB_LEAN_RUNTIME_ROOT="$(dirname "$(dirname "$PROOFLAB_LAKE_BINARY")")"
           store="$RUNNER_TEMP/producer/search/addition-rfl-first"

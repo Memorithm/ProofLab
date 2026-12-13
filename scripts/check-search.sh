@@ -44,3 +44,14 @@ receipt=$(jq -er '.attempts[1].record.receipt_sha256' "$out/addition-rfl-first/r
 if [[ -n "${GITHUB_OUTPUT:-}" ]]; then
   echo "search_receipt=$receipt" >> "$GITHUB_OUTPUT"
 fi
+
+# Outside the two measured orders, truncate a known two-step success.
+rc=0
+target/debug/prooflab search-nat --input "$out/addition.json" --store "$out/limited" \
+  --max-attempts 1 --revision "$PROOFLAB_TEST_REVISION" > "$out/limited.json" || rc=$?
+test "$rc" = 1
+jq -e '.search.verdict == "exhausted" and .search.remaining == 0
+  and (.search.attempts|length) == 1 and .search.attempts[0].record.verdict == "rejected"' \
+  "$out/limited.json"
+test ! -e "$out/limited/attempts/try-2"
+test ! -e "$out/limited/artifacts"
