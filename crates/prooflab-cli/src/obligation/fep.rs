@@ -71,13 +71,34 @@ struct Receipt {
     different: String,
 }
 
+pub(super) const DEFINITION: &str = include_str!("../../../../ProofLab/FEP/Phase.lean");
+const SAME: &str = include_str!("../../../../ProofLab/FEP/Same.lean");
+const DIFFERENT: &str = include_str!("../../../../ProofLab/FEP/Different.lean");
+
+// Inline the exact definition into the audited bytes. Never resolve a
+// project .olean on the isolated proof path, even if a stale one exists.
+fn declaration(name: &str) -> Option<&'static str> {
+    let module = match name {
+        "fepSame" => SAME,
+        "fepDifferent" => DIFFERENT,
+        _ => return None,
+    };
+    module.strip_prefix("import ProofLab.FEP.Phase\n")
+}
+
+pub(super) fn approved_body<'a>(name: &str, source: &'a str) -> Option<&'a str> {
+    let body = source.strip_prefix(DEFINITION)?.strip_prefix('\n')?;
+    (declaration(name)? == body).then_some(body)
+}
+
 fn prepare_law(
     imported: &Import,
     revision: &str,
     name: &str,
     statement: &str,
-    source: &str,
 ) -> Result<(EvidenceClaim, Bundle), String> {
+    let body = declaration(name).ok_or("unrecognized FEP declaration")?;
+    let source = format!("{DEFINITION}\n{body}");
     let claim = Claim::new(ClaimBody {
         statement: statement.into(),
         assumptions: vec![],
@@ -102,11 +123,7 @@ fn prepare_law(
         .map_err(err_string)?,
     )
     .map_err(err_string)?;
-    let formal = FormalStatement::lean4(
-        claim.id,
-        source.as_bytes(),
-        vec!["ProofLab.FEP.Phase".into()],
-    );
+    let formal = FormalStatement::lean4(claim.id, source.as_bytes(), vec![]);
     let obligation = ProofObligation::from_conjecture(
         &conjecture,
         &formal,
@@ -123,7 +140,7 @@ fn prepare_law(
         conjecture,
         formal,
         obligation,
-        source: source.into(),
+        source,
         theorem: name.into(),
         revision: revision.into(),
         timeout_ms: 120_000,
@@ -141,14 +158,12 @@ fn prepare(source: Source, revision: &str) -> Result<Plan, String> {
         revision,
         "fepSame",
         "∀ a b : Fin 4, a.val % 2 = b.val % 2 → FEP.phase a b = a.val",
-        include_str!("../../../../ProofLab/FEP/Same.lean"),
     )?;
     let (b, different) = prepare_law(
         &imported,
         revision,
         "fepDifferent",
         "∀ a b : Fin 4, a.val % 2 ≠ b.val % 2 → FEP.phase a b = b.val",
-        include_str!("../../../../ProofLab/FEP/Different.lean"),
     )?;
     Ok(Plan {
         schema: "prooflab.fep-pilot.v1",
@@ -156,7 +171,7 @@ fn prepare(source: Source, revision: &str) -> Result<Plan, String> {
         source,
         imported,
         associativity,
-        definition: include_str!("../../../../ProofLab/FEP/Phase.lean"),
+        definition: DEFINITION,
         evidence: [a, b],
         obligations: [same, different],
     })
@@ -292,4 +307,20 @@ pub(crate) fn replay_pilot(args: &ReplayFepArgs) -> Result<CliReport, String> {
         }
     }
     Ok(report("replay-fep", &plan, attempts, None))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_the_two_exact_self_contained_controls_are_admitted() {
+        let body = declaration("fepSame").unwrap();
+        let source = format!("{DEFINITION}\n{body}");
+        assert_eq!(approved_body("fepSame", &source), Some(body));
+        assert!(approved_body("fepDifferent", &source).is_none());
+        assert!(approved_body("fepSame", SAME).is_none());
+        assert!(approved_body("fepSame", &source.replace("(a.val + step) % 4", "0")).is_none());
+        assert!(approved_body("fepSame", &source.replace("decide", "sorry")).is_none());
+    }
 }

@@ -27,6 +27,10 @@ La [définition Lean](../ProofLab/FEP/Phase.lean) calcule l'écart par
 Le déplacement vaut 1 pour l'écart 1, 3 pour l'écart 3 (soit −1 modulo 4),
 et zéro dans les deux autres cas. La définition ne dépend pas de la parité.
 La tactique `decide` construit un terme pour chaque proposition fermée.
+Pour le parcours isolé, le vérificateur remplace l'import de la définition
+par ses octets exacts et soumet le tout à Lean en une seule fois.
+Seuls ces deux textes complets sont admis par le profil FEP. Le hachage de
+la source inclut donc la définition et ne dépend pas d'un ancien module compilé.
 Seule l'acceptation du noyau sous la politique d'axiomes vide autorise
 l'enregistrement d'une preuve. Le contrôle ne démontre ni l'antiassociativité
 à toute arité ni un résultat de reconstruction de graphes.
@@ -73,6 +77,9 @@ diagnostic. Ne pas réutiliser son chemin pour un nouveau pilote.
 
 Le [test Linux](../crates/prooflab-cli/tests/fep_e2e.rs) s'exécute dans la CI.
 L'archive `pl3-lean` contient le dossier `fep/` et le reçu dans `fep_e2e.log`.
+Une seconde VM reçoit le SHA-256 par une sortie de job distincte de l'archive.
+Elle construit le vérificateur sans `Phase.olean`, relance les deux obligations
+avec le préfixe `fresh` et archive le résultat dans `pl35-replay`.
 Les chemins des exécutables et les empreintes des modules doivent coïncider
 pour le rejeu strict. Une reconstruction dans un autre environnement est une
 nouvelle exécution. Le test automatique ne remplace pas la revue humaine du

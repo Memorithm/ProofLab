@@ -177,26 +177,7 @@ fn observe_project(
     ] {
         measurements.insert(name.into(), digest(&path)?);
     }
-    if input
-        .formal
-        .imports
-        .first()
-        .is_some_and(|s| s == "ProofLab.FEP.Phase")
-    {
-        let definition = project.join("ProofLab/FEP/Phase.lean");
-        if fs::read(&definition).map_err(environment)?
-            != include_bytes!("../../../../ProofLab/FEP/Phase.lean")
-        {
-            return Err(environment(
-                "FEP definition differs from the compiled control",
-            ));
-        }
-        measurements.insert("ProofLab.FEP.Phase.lean".into(), digest(&definition)?);
-        measurements.insert(
-            "ProofLab.FEP.Phase.olean".into(),
-            digest(&project.join(".lake/build/lib/lean/ProofLab/FEP/Phase.olean"))?,
-        );
-    } else if !input.formal.imports.is_empty() {
+    if !input.formal.imports.is_empty() {
         measurements.insert(
             "Mathlib.Data.Nat.Basic.olean".into(),
             digest(&mathlib.join(".lake/build/lib/lean/Mathlib/Data/Nat/Basic.olean"))?,

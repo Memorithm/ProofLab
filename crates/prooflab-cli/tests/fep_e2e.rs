@@ -117,7 +117,10 @@ fn replay_closed_pilot_with_no_original_submission() {
         let receipt = json(&store.join(format!("attempts/second-{name}/record.json")));
         assert_eq!(receipt["parent_receipt"], a["receipt_sha256"]);
         assert_eq!(receipt["observed_axioms"], serde_json::json!([]));
-        assert!(receipt["measurements"]["ProofLab.FEP.Phase.olean"].is_string());
+        assert_eq!(receipt["input"]["formal"]["imports"], serde_json::json!([]));
+        let source = receipt["input"]["source"].as_str().unwrap();
+        assert!(source.starts_with(include_str!("../../../ProofLab/FEP/Phase.lean")));
+        assert!(!source.contains("import ProofLab.FEP.Phase"));
         assert!(receipt["kernel"]["outcome"]["Accepted"].is_object());
         println!("{name}: accepted twice, empty axiom set");
     }

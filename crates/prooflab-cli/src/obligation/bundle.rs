@@ -114,14 +114,17 @@ impl Bundle {
     }
 
     fn validate_declaration(&self) -> Checked<()> {
-        let mut lines = self.source.lines();
+        let body = if self.formal.imports.is_empty() {
+            super::fep::approved_body(&self.theorem, &self.source).unwrap_or(&self.source)
+        } else {
+            &self.source
+        };
+        let mut lines = body.lines();
         match self.formal.imports.as_slice() {
             [] => {}
             [name]
-                if matches!(
-                    name.as_str(),
-                    "ProofLab.FEP.Phase" | "Mathlib.Data.Nat.Basic"
-                ) && lines.next() == Some(format!("import {name}").as_str()) => {}
+                if name == "Mathlib.Data.Nat.Basic"
+                    && lines.next() == Some("import Mathlib.Data.Nat.Basic") => {}
             _ => return Err(unsupported("undeclared or unsupported import")),
         }
         let body = &self.claim.body;
