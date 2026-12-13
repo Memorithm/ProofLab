@@ -169,7 +169,9 @@ jobs:
           printf '%s\n' "$$" | sudo tee "$PROOFLAB_CGROUP_ROOT/manager/cgroup.procs" >/dev/null
           export PROOFLAB_LAKE_BINARY="$(elan which lake)"
           export PROOFLAB_LEAN_RUNTIME_ROOT="$(dirname "$(dirname "$PROOFLAB_LAKE_BINARY")")"
-          exec bash scripts/test-specialized.sh isolation_lean_e2e
+          bash scripts/test-specialized.sh isolation_lean_e2e
+          export PROOFLAB_OBLIGATION_EVIDENCE="$PROOFLAB_LOG_DIR/obligation"
+          exec bash scripts/test-specialized.sh obligation_e2e
       - name: Retain environment and specialized test reports
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:

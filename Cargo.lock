@@ -227,6 +227,7 @@ version = "0.1.0"
 dependencies = [
  "clap",
  "prooflab-core",
+ "prooflab-fs-store",
  "prooflab-lean",
  "serde",
  "serde_json",
