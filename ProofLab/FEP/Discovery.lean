@@ -81,6 +81,18 @@ private theorem images {v : V} {seen : List (Path r)} :
       | head => rw [eq]; exact .head _
       | tail _ hm => exact .tail _ (ih.mpr ⟨q, hm, eq⟩)
 
+/- Compare one endpoint at a time without the generic list membership decider. -/
+private theorem lookup (v : V) (xs : List (Option V)) : some v ∈ xs ∨ some v ∉ xs := by
+  induction xs with
+  | nil => exact .inr (fun h => nomatch h)
+  | cons x xs ih =>
+    by_cases e : some v = x
+    · subst x
+      exact .inl (.head _)
+    · cases ih with
+      | inl h => exact .inl (.tail _ h)
+      | inr h => exact .inr (fun hm => (memberCases hm).elim e h)
+
 private theorem newReply {q : Path r} {v : V} {seen : List (Path r)}
     (hq : route G q = some v) (fresh : some v ∉ seen.map (route G))
     (p : Path r) (hp : p ∈ seen) : probe G [p] q = 1 := by
@@ -110,7 +122,7 @@ private theorem finish (G : Network V r) (fuel : Nat)
         obtain ⟨final, steps, ok⟩ := shorter
         exact ⟨final, .absent e steps, ok⟩
       | some v =>
-        by_cases old : some v ∈ seen.map (route G)
+        rcases lookup v (seen.map (route G)) with old | old
         · obtain ⟨p, hp, he⟩ := images.mp old
           obtain ⟨final, steps, ok⟩ := shorter
           exact ⟨final, .known hp (same G p q v he hq) steps, ok⟩
