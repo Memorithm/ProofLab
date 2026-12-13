@@ -92,5 +92,30 @@ ou une commande de sortie est refusée. Limite de 256 Kio par fichier d'entrée.
   de l'environnement par l'opérateur précèdent le délai du processus Lean.
 - La [CI](../.github/workflows/ci.yml) exécute les
   [contrôles publics](../crates/prooflab-cli/tests/obligation_e2e.rs) et conserve
-  le dossier de qualification dans l'archive `pl3-lean`. La qualification
-  RemoteOps doit être établie séparément.
+  le dossier de qualification dans l'archive `pl3-lean`.
+
+## Périmètre qualifié le 13 décembre 2026
+
+La [révision de référence](https://github.com/Memorithm/ProofLab/commit/5b3578d474e12a53578d285a811fee6fbbd9290c)
+a été rejouée sous Linux par [RemoteOps](https://github.com/Memorithm/RemoteOps/actions/runs/49139873813)
+sur VM jetable. L'[archive de qualification 16689952726](https://github.com/Memorithm/RemoteOps/actions/runs/49139873813/artifacts/16689952726)
+est privée. Son SHA-256 publié par GitHub est
+`bcb48a62da45c950bc8641088bcc387f13db728173284af3c687fd02ee60bace`.
+Le [journal public de la CI](https://github.com/Memorithm/ProofLab/actions/runs/49139643574/job/151161336746)
+permet de comparer les verdicts suivants.
+
+| Tentatives | Résultat |
+|---|---|
+| Première vérification et rejeu après suppression du dossier soumis | Deux acceptations, reçus distincts et liés |
+| Mauvaise empreinte du reçu ou preuve enregistrée altérée | `integrity_error` |
+| Preuve invalide | `rejected` |
+| `sorry` ou recours à `propext` | `forbidden_axiom` |
+| Dépassement du délai | `timeout` |
+| Révision divergente | `environment_drift` |
+| Délégation absente | `isolation_unavailable` |
+| Nom de déclaration différent | `declaration_mismatch` |
+| Fichier modifié | `source_mismatch` |
+
+L'exécution valide le profil décrit ici pour un projet de confiance et une
+déclaration préparée. Elle ne qualifie ni des projets Lake arbitraires, ni
+l'import d'un producteur externe, ni la recherche autonome de démonstrations.

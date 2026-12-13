@@ -50,6 +50,7 @@ jobs:
           cargo +1.98.1 run --locked -p prooflab-core --example fep_associativity -- --replay \
             < "$report" > "$RUNNER_TEMP/fep-replayed.json"
           cmp "$report" "$RUNNER_TEMP/fep-replayed.json"
+          cmp "$report" experiments/PL-3.3/fep-associativity.json
           cat "$report"
       - name: Install Linux isolation backend
         run: |

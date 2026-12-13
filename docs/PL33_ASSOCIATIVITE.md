@@ -14,6 +14,8 @@ les seize cases par cette règle. Il ne reçoit aucun triplet en entrée.
 
 ```bash
 set -euo pipefail
+cargo +1.98.1 run --locked -p prooflab-core --example fep_associativity -- --replay \
+  < experiments/PL-3.3/fep-associativity.json
 rapport="$(mktemp)"
 cargo +1.98.1 run --locked -p prooflab-core --example fep_associativity > "$rapport"
 cargo +1.98.1 run --locked -p prooflab-core --example fep_associativity -- --replay < "$rapport"
@@ -39,7 +41,7 @@ mesures de découverte à l'aveugle.
   `Inconclusive`. Une table intégralement parcourue sans témoin donne
   `Exhausted`. Aucun des deux résultats n'accorde le statut `Proved`.
 
-La CI compare les deux rapports octet par octet et joint
+La CI compare les deux rapports au [témoin conservé](../experiments/PL-3.3/fep-associativity.json) octet par octet et joint
 `fep-associativity.json` à l'archive `pl3-rust`. Ce test de régression
 n'authentifie pas une observation externe et ne prouve pas la loi de sélection
 à partir du déplacement cyclique. Ces deux travaux relèvent du pilote PL-3.5.
