@@ -469,13 +469,11 @@ pub fn execute(cli: Cli) -> Result<CliReport, String> {
             formal,
             source,
             lake,
-        } => cmd_reproduce(
-            &artifact,
-            &lock,
-            formal.as_deref(),
-            source.as_deref(),
-            &lake,
-        ),
+        } => {
+            let formal = formal.as_deref();
+            let source = source.as_deref();
+            cmd_reproduce(&artifact, &lock, formal, source, &lake)
+        }
         Commands::Falsify => cmd_falsify(),
         Commands::VerifyCorpus {
             repo_root,

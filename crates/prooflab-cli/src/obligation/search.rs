@@ -39,7 +39,7 @@ impl Order {
 
 #[derive(Debug, Args)]
 pub struct SearchArgs {
-    /// JSON with exactly two NatExpr members, left and right.
+    /// JSON with exactly two `NatExpr` members, left and right.
     #[arg(long)]
     input: PathBuf,
     /// New single-writer directory for one problem and one strategy.
