@@ -73,7 +73,9 @@ bash scripts/preflight.sh --require-isolation
 
 Ce mode échoue sans Linux, Bubblewrap setuid appartenant à root,
 `/usr/bin/prlimit` et une délégation cgroup v2 accessible désignée par
-`PROOFLAB_CGROUP_ROOT` avec `cpu`, `memory` et `pids` actifs. Le diagnostic
+`PROOFLAB_CGROUP_ROOT` avec `cpu`, `memory` et `pids` actifs. La délégation
+doit être distincte du point de montage et interdire l'écriture au groupe
+et aux autres utilisateurs. Le diagnostic
 ne modifie aucun privilège. La qualification effective des trois tests
 d'isolation appartient aux jobs Rust et Lean de la CI qui préparent et
 suppriment chacun leur propre sous-arbre. Ne pas utiliser la racine du montage.
@@ -83,3 +85,9 @@ Le [workflow d'import authentifié](../.github/workflows/bench-execution-ingest.
 contrôle séparément les octets archivés et la signature du dossier. Son
 résultat reste une observation. Voir le [contrat d'import](BENCH_EXECUTION_INGEST.md)
 et la [feuille de route](FEUILLE_DE_ROUTE_PL3.md).
+
+La CI conserve dans `pl3-rust-<révision>-<essai>` les cinq réfutations
+au format JSON et le journal de l’isolation système. L’archive
+`pl3-lean-<révision>-<essai>` contient les versions observées et les
+journaux des autres suites spécialisées. Ces archives documentent
+l’exécution des contrôles. Elles ne constituent pas des preuves Lean.

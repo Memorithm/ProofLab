@@ -10,8 +10,13 @@ case "${1:-}" in
   guide) package=prooflab-cli; expected=1 ;;
   *) echo "Unknown specialized test target: ${1:-<missing>}" >&2; exit 2 ;;
 esac
-log="$(mktemp)"
-trap 'rm -f -- "$log"' EXIT
+if [[ -n "${PROOFLAB_LOG_DIR:-}" ]]; then
+  mkdir -p "$PROOFLAB_LOG_DIR"
+  log="$PROOFLAB_LOG_DIR/$1.log"
+else
+  log="$(mktemp)"
+  trap 'rm -f -- "$log"' EXIT
+fi
 cargo +1.98.1 test --locked -p "$package" --test "$1" -- \
   --ignored --nocapture --color never | tee "$log"
 if ! grep -Eq "^test result: ok\\. $expected passed; 0 failed; 0 ignored; 0 measured; [0-9]+ filtered out;" "$log"; then

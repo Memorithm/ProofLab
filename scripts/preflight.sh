@@ -14,7 +14,7 @@ rust=1.98.1
 lean_version=4.33.1
 mathlib=0df444a360eaa60ab8c11dca51a86af692955474
 
-for tool in git rustup elan lean lake cargo; do
+for tool in git rustup elan lean lake cargo cc; do
   command -v "$tool" >/dev/null || missing "missing command: $tool"
 done
 git rev-parse --verify HEAD || missing "checkout with a Git revision required"
@@ -52,10 +52,14 @@ unavailable() { echo "Isolation unavailable: $*" >&2; isolation=1; }
 [[ -x /usr/bin/bwrap && -u /usr/bin/bwrap && "$(stat -c %u /usr/bin/bwrap)" == 0 ]] ||
   unavailable "administrator-owned setuid /usr/bin/bwrap required"
 [[ -x /usr/bin/prlimit ]] || unavailable "/usr/bin/prlimit required"
-root="${PROOFLAB_CGROUP_ROOT:-}"
+root="$(realpath -e -- "${PROOFLAB_CGROUP_ROOT:-}" 2>/dev/null || true)"
 if [[ -z "$root" || ! -w "$root" || ! -f "$root/cgroup.controllers" ||
       ! -r "$root/cgroup.subtree_control" || "$(stat -f -c %T "$root")" != cgroup2fs ]]; then
   unavailable "PROOFLAB_CGROUP_ROOT must name a delegated cgroup v2 subtree"
+elif [[ "$root" == /sys/fs/cgroup || "$root" == "$(stat -c %m "$root")" ]]; then
+  unavailable "the cgroup mount root cannot be delegated directly"
+elif (( (8#$(stat -c %a "$root") & 022) != 0 )); then
+  unavailable "delegation must not be group- or world-writable"
 else
   for controller in cpu memory pids; do
     if ! grep -qw "$controller" "$root/cgroup.controllers" ||

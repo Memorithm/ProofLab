@@ -8,7 +8,8 @@ use std::path::PathBuf;
 
 use prooflab_core::{EnvironmentLock, ReproMeta, VerificationJob};
 use prooflab_lean::{
-    ExpectedRemovalOutcome, LeanKernel, ProcessTermination, RemovalOutcome, VerificationOutcome,
+    ExpectedRemovalOutcome, LeanKernel, MinimizationError, MinimizationPrepared,
+    ProcessTermination, RemovalOutcome, VerificationError, VerificationOutcome,
     prepare_minimization_corpus,
 };
 
@@ -35,6 +36,36 @@ fn assert_verified(outcome: &VerificationOutcome, job: &VerificationJob) {
     assert_eq!(proof.body.repro, job.repro);
 }
 
+fn assert_unproved_original_stops_trials(
+    kernel: &LeanKernel,
+    observed: &EnvironmentLock,
+    entries: &[MinimizationPrepared],
+) {
+    let failed = entries
+        .iter()
+        .flat_map(|entry| &entry.trials)
+        .find(|trial| trial.expected == ExpectedRemovalOutcome::KernelRejects)
+        .expect("missing rejection control");
+    let mut invalid = MinimizationPrepared {
+        entry_id: "unproved-original",
+        full_claim: failed.claim.clone(),
+        full_formal_statement: failed.formal_statement.clone(),
+        full_job: failed.job.clone(),
+        full_source_path: failed.source_path.clone(),
+        full_source_bytes: failed.source_bytes.clone(),
+        trials: entries[0].trials.clone(),
+    };
+    // If the runner reaches a removal, the missing source produces an I/O
+    // error instead of the expected failure of the original statement.
+    invalid.trials[0].source_path = PathBuf::new();
+    assert!(matches!(
+        invalid.verify(kernel, Some(observed)),
+        Err(MinimizationError::Verification(
+            VerificationError::InconclusiveControl(_)
+        ))
+    ));
+}
+
 #[test]
 #[ignore = "requires the pinned Lean/mathlib environment"]
 fn assumption_minimization_matches_accept_and_reject_controls() {
@@ -48,6 +79,7 @@ fn assumption_minimization_matches_accept_and_reject_controls() {
     );
 
     let kernel = LeanKernel::default();
+    assert_unproved_original_stops_trials(&kernel, &observed, &prepared);
     let mut removable = 0usize;
     let mut rejected = 0usize;
 

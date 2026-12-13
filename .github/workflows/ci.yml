@@ -32,7 +32,9 @@ jobs:
         run: |
           cargo +1.98.1 run --locked -p prooflab-cli -- --help
           cargo +1.98.1 run --locked -p prooflab-cli --bin prooflab-ingest-execution -- --help
-          cargo +1.98.1 run --locked -p prooflab-cli -- falsify
+          mkdir -p "$RUNNER_TEMP/pl3"
+          cargo +1.98.1 run --locked -p prooflab-cli -- falsify > "$RUNNER_TEMP/pl3/falsify.json"
+          cat "$RUNNER_TEMP/pl3/falsify.json"
       - name: Install Linux isolation backend
         run: |
           sudo apt-get update
@@ -60,9 +62,16 @@ jobs:
       - name: Qualify untrusted Lean OS isolation
         env:
           PROOFLAB_RUN_ISOLATION_E2E: "1"
+          PROOFLAB_LOG_DIR: ${{ runner.temp }}/pl3
         run: |
           printf '%s\n' "$$" | sudo tee "$PROOFLAB_CGROUP_ROOT/manager/cgroup.procs" >/dev/null
           exec bash scripts/test-specialized.sh isolation_e2e
+      - name: Retain falsification and OS isolation reports
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: pl3-rust-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/pl3/
+          if-no-files-found: error
       - name: Remove aggregate cgroup v2 subtree
         if: always()
         run: |
@@ -123,11 +132,16 @@ jobs:
         run: lake update
       - name: Check local prerequisites and refuse missing isolation
         run: |
-          bash scripts/preflight.sh --require-isolation
-          if env -u PROOFLAB_CGROUP_ROOT bash scripts/preflight.sh --require-isolation; then
+          set -o pipefail
+          mkdir -p "$RUNNER_TEMP/pl3"
+          echo "PROOFLAB_LOG_DIR=$RUNNER_TEMP/pl3" >> "$GITHUB_ENV"
+          bash scripts/preflight.sh --require-isolation | tee "$RUNNER_TEMP/pl3/environment.log"
+          log="$RUNNER_TEMP/preflight-without-delegation.log"
+          if env -u PROOFLAB_CGROUP_ROOT bash scripts/preflight.sh --require-isolation 2>"$log"; then
             echo "Missing cgroup delegation was accepted" >&2
             exit 1
           fi
+          grep -F 'PROOFLAB_CGROUP_ROOT must name a delegated cgroup v2 subtree' "$log"
       - name: Build Lean project
         run: lake build
       - name: Replay ProofLab through a fresh Lean kernel environment
@@ -148,6 +162,12 @@ jobs:
           export PROOFLAB_LAKE_BINARY="$(elan which lake)"
           export PROOFLAB_LEAN_RUNTIME_ROOT="$(dirname "$(dirname "$PROOFLAB_LAKE_BINARY")")"
           exec bash scripts/test-specialized.sh isolation_lean_e2e
+      - name: Retain environment and specialized test reports
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: pl3-lean-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/pl3/
+          if-no-files-found: error
       - name: Remove aggregate cgroup v2 subtree
         if: always()
         run: |

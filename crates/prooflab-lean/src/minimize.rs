@@ -434,8 +434,8 @@ impl MinimizationPrepared {
     ///
     /// # Errors
     ///
-    /// Propagates trust-boundary contract violations. Individual Lean
-    /// accept/reject outcomes are captured in trial reports.
+    /// Propagates trust-boundary contract violations. Stops before any
+    /// removal if the full statement did not produce an audited proof.
     pub fn verify(
         &self,
         kernel: &LeanKernel,
@@ -449,6 +449,11 @@ impl MinimizationPrepared {
             &self.full_source_path,
         )?;
         full_outcome.check_control(None)?;
+        if !full_outcome.result.accepted {
+            return Err(
+                VerificationError::InconclusiveControl(Box::new(full_outcome.result)).into(),
+            );
+        }
         let mut outcomes = vec![full_outcome.clone()];
         let mut trial_reports = Vec::with_capacity(self.trials.len());
 
