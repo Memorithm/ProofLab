@@ -1,8 +1,10 @@
 //! Public PL-3.5 control. Each CLI call uses a separate process.
+use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use prooflab_core::{FalsifyError, sha256_bytes};
 use prooflab_fs_store::FsProofStore;
 use serde_json::Value;
 
@@ -50,6 +52,45 @@ fn invoke(mut cmd: Command, code: i32) -> Value {
 
 fn json(path: &Path) -> Value {
     serde_json::from_slice(&fs::read(path).unwrap()).unwrap()
+}
+
+fn digest(bytes: &[u8]) -> String {
+    let mut hex = String::with_capacity(64);
+    for byte in sha256_bytes(bytes) {
+        write!(hex, "{byte:02x}").unwrap();
+    }
+    hex
+}
+
+// Model a replacement of both the archive and the independently supplied digest.
+// Require the precise rejection from the independent refutation checker.
+fn reject_rehashed_report(store: &Path, plan: &Value, id: &str, expected: &FalsifyError) {
+    let plan = serde_json::to_vec_pretty(plan).unwrap();
+    let path = store.join("receipt.json");
+    let original = fs::read(&path).unwrap();
+    let mut receipt: Value = serde_json::from_slice(&original).unwrap();
+    receipt["plan_sha256"] = digest(&plan).into();
+    let receipt = serde_json::to_vec(&receipt).unwrap();
+    fs::write(store.join("plan.json"), plan).unwrap();
+    fs::write(&path, &receipt).unwrap();
+    let out = replay(store, &digest(&receipt), id).output().unwrap();
+    fs::write(path, original).unwrap();
+
+    assert_eq!(out.status.code(), Some(2));
+    assert_eq!(
+        String::from_utf8_lossy(&out.stderr).trim(),
+        format!("error: {expected}")
+    );
+    assert!(out.stdout.is_empty());
+    println!("FEP replay refused {id} after recomputing both digests: {expected}");
+    for name in ["fepSame", "fepDifferent"] {
+        assert!(
+            !store
+                .join(format!("attempts/{id}-{name}"))
+                .try_exists()
+                .unwrap()
+        );
+    }
 }
 
 #[test]
@@ -100,10 +141,28 @@ fn replay_closed_pilot_with_no_original_submission() {
     let ids = FsProofStore::open(&store).unwrap().proof_ids();
     assert_eq!(ids.len(), 2);
     invoke(replay(&store, &"0".repeat(64), "wrong"), 2);
-    let mut modified = data;
-    modified["associativity"]["report"]["cells"][0] = 3.into();
-    fs::write(&plan, serde_json::to_vec_pretty(&modified).unwrap()).unwrap();
+    // Changing op(1,2) to 1 makes both sides equal to 1 at (0,1,2).
+    let mut table = data.clone();
+    table["associativity"]["report"]["cells"][6] = 1.into();
+    fs::write(&plan, serde_json::to_vec_pretty(&table).unwrap()).unwrap();
     invoke(replay(&store, digest, "tampered"), 2);
+    reject_rehashed_report(
+        &store,
+        &table,
+        "table",
+        &FalsifyError::ClaimIdentityMismatch,
+    );
+
+    // Keep the correct table but substitute a triple with equal sides.
+    let mut triple = data;
+    triple["associativity"]["report"]["outcome"]["Counterexample"]["triple"] =
+        serde_json::json!([0, 1, 1]);
+    reject_rehashed_report(
+        &store,
+        &triple,
+        "triple",
+        &FalsifyError::WitnessDoesNotFalsify,
+    );
     fs::write(&plan, &original).unwrap();
     assert_eq!(FsProofStore::open(&store).unwrap().proof_ids(), ids);
     let second = invoke(replay(&store, digest, "second"), 0);

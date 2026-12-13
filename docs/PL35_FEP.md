@@ -84,3 +84,32 @@ Les chemins des exécutables et les empreintes des modules doivent coïncider
 pour le rejeu strict. Une reconstruction dans un autre environnement est une
 nouvelle exécution. Le test automatique ne remplace pas la revue humaine du
 passage de la définition FEP au théorème formel.
+
+## Vérifier le contenu après un changement d'empreinte
+
+Le [test de rejeu](../crates/prooflab-cli/tests/fep_e2e.rs) distingue une
+empreinte périmée de deux altérations dont les empreintes ont été recalculées.
+Il modifie d'abord la case `op(1,2)` pour lui donner la valeur 1. La table
+diffère de celle de la proposition enregistrée. Dans un second essai
+indépendant, il garde la table originale et présente le triplet
+`(0,1,1)`. Les deux parenthésages valent 1. Ce triplet ne réfute rien.
+
+Chaque essai exige le motif de refus correspondant et l'absence de nouvelle
+tentative Lean. Les fichiers d'origine sont ensuite restaurés pour le rejeu
+positif. Ce contrôle de cohérence complète la conservation indépendante du
+reçu. Il ne garantit pas l'identité de la personne qui fournit le dossier.
+
+## Éléments à consigner pour la décision B
+
+- Le relecteur humain indique sa référence, la date et les révisions FEP et
+  ProofLab. Il vérifie la traduction du déplacement cyclique, les deux cas
+  de parité et l'ordre des arguments du témoin. Il consigne les écarts éventuels.
+- Un second opérateur consigne sa référence, la provenance indépendante de
+  l'empreinte, la révision, le reçu initial et les deux reçus de rejeu. Il
+  rapporte les statuts de l'observation et de l'associativité, les axiomes
+  observés pour chaque preuve et tout échec du rejeu.
+- Pour la révision intégrée [1c2e621](https://github.com/Memorithm/ProofLab/commit/1c2e621efe9d22acadd673e913428b00e297d6f7),
+  le [journal du producteur](https://github.com/Memorithm/ProofLab/actions/runs/49153078680/job/151204204552)
+  donne le SHA-256 de `receipt.json`
+  `d196af57d2f860018b27802e374a8f5cf5fb9bc43b1295e3282e08682e6cc882`.
+  Cette empreinte ne s'applique qu'à ce dossier précis.
