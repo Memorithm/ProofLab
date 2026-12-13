@@ -110,6 +110,11 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/lean-isolation
+      - name: Audit standalone FEP graph theorems
+        run: |
+          set -eo pipefail
+          mkdir -p "$RUNNER_TEMP/pl3"
+          bash scripts/check-fep-graphs.sh | tee "$RUNNER_TEMP/pl3/fep-graphs.log"
       - name: Resolve pinned Lake dependencies
         run: lake update
       - name: Check local prerequisites and refuse missing isolation

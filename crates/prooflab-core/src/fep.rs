@@ -1,6 +1,8 @@
 //! Revision-pinned public FEP control. Import is always observational.
 //! The verifier does not execute the upstream Python protocol.
 
+pub mod graphs;
+
 use serde::{Deserialize, Serialize};
 
 use crate::finite_associativity::{Operation, Outcome, Report};
