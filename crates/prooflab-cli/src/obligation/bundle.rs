@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
 use super::{Checked, Fault, VerifyArgs, err_string, integrity};
 
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Bundle {
     pub claim: Claim,
@@ -114,7 +114,12 @@ impl Bundle {
     }
 
     fn validate_declaration(&self) -> Checked<()> {
-        let mut lines = self.source.lines();
+        let body = if self.formal.imports.is_empty() {
+            super::fep::approved_body(&self.theorem, &self.source).unwrap_or(&self.source)
+        } else {
+            &self.source
+        };
+        let mut lines = body.lines();
         match self.formal.imports.as_slice() {
             [] => {}
             [name]

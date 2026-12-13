@@ -1,4 +1,6 @@
 import ProofLab.Core.Smoke
+import ProofLab.FEP.Same
+import ProofLab.FEP.Different
 import ProofLab.Corpus.NatIdentity
 import ProofLab.Corpus.NatDecide
 import ProofLab.Corpus.NatAddZero

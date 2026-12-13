@@ -8,6 +8,7 @@
 #![forbid(unsafe_code)]
 
 mod obligation;
+pub use obligation::fep::{FepReport, PilotArgs, ReplayFepArgs};
 pub use obligation::{AttemptReport, ReplayArgs, VerifyArgs};
 
 use std::fs;
@@ -50,6 +51,10 @@ pub struct Cli {
 /// Top-level CLI commands.
 #[derive(Debug, Subcommand)]
 pub enum Commands {
+    /// Import the pinned FEP result, refute associativity and check both parity laws.
+    FepPilot(PilotArgs),
+    /// Recompute the FEP control and replay both accepted proofs from a closed store.
+    ReplayFep(ReplayFepArgs),
     /// Verify a prepared obligation in the Linux sandbox and record the attempt.
     VerifyObligation(VerifyArgs),
     /// Reopen an accepted attempt by digest and run the isolated kernel again.
@@ -269,6 +274,8 @@ pub enum InspectKind {
 #[derive(Debug, Clone, Serialize, Default)]
 pub struct CliReport {
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub fep: Option<FepReport>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub verification: Option<AttemptReport>,
     pub command: String,
     pub ok: bool,
@@ -446,6 +453,8 @@ pub fn run(cli: Cli) -> ExitCode {
 /// Returns a human-readable error string on I/O, decode, library, or contract failures.
 pub fn execute(cli: Cli) -> Result<CliReport, String> {
     match cli.command {
+        Commands::FepPilot(args) => obligation::fep::pilot(&args),
+        Commands::ReplayFep(args) => obligation::fep::replay_pilot(&args),
         Commands::VerifyObligation(args) => obligation::verify(&args),
         Commands::ReplayObligation(args) => obligation::replay(&args),
         Commands::Reproduce {
@@ -585,6 +594,7 @@ fn cmd_reproduce(
                 minimize: None,
                 inspect: None,
                 transition: None,
+                fep: None,
                 verification: None,
                 bench_ingest: None,
             })
@@ -615,6 +625,7 @@ fn cmd_reproduce(
                 minimize: None,
                 inspect: None,
                 transition: None,
+        fep: None,
         verification: None,
         bench_ingest: None,
             })
@@ -649,6 +660,7 @@ fn cmd_falsify() -> Result<CliReport, String> {
         minimize: None,
         inspect: None,
         transition: None,
+        fep: None,
         verification: None,
         bench_ingest: None,
     })
@@ -702,6 +714,7 @@ fn cmd_verify_corpus(
         minimize: None,
         inspect: None,
         transition: None,
+        fep: None,
         verification: None,
         bench_ingest: None,
     })
@@ -748,6 +761,7 @@ fn cmd_minimize(
         minimize: Some(entries),
         inspect: None,
         transition: None,
+        fep: None,
         verification: None,
         bench_ingest: None,
     })
@@ -806,6 +820,7 @@ fn cmd_ingest_bench_export(request: &BenchIngestRequest<'_>) -> Result<CliReport
         minimize: None,
         inspect: None,
         transition: None,
+        fep: None,
         verification: None,
         bench_ingest: Some(BenchIngestReport {
             manifest_id_hex: hex32(&ingest.manifest_id.0),
@@ -896,6 +911,7 @@ fn cmd_promote(request: &PromoteRequest<'_>) -> Result<CliReport, String> {
             authority: authority.as_str().into(),
             actor_id: promoter_id.into(),
         }),
+        fep: None,
         verification: None,
         bench_ingest: None,
     })
@@ -938,6 +954,7 @@ fn cmd_formalize(
             authority: authority.as_str().into(),
             actor_id: formalizer_id.into(),
         }),
+        fep: None,
         verification: None,
         bench_ingest: None,
     })
@@ -973,6 +990,7 @@ fn cmd_inspect(
         minimize: None,
         inspect: Some(inspect),
         transition: None,
+        fep: None,
         verification: None,
         bench_ingest: None,
     })

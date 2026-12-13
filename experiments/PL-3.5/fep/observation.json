@@ -1,0 +1,9 @@
+{
+  "producer": "Memorithm/FEP",
+  "revision": "8efbc645ee68f966b5ee664ec201dcb4c2278b07",
+  "protocol": "verification/FEP_6.0_antiassociativite_K4.py",
+  "protocol_sha256": "55d2bb97fff9d8fc08ff8345e7866e2ad5ac8d4d49a2df2331855e5662e95349",
+  "path": "results/FEP_6.0_antiassociativite_K4.txt",
+  "sha256": "354f7c5448d06a584fb24a1a322e61cb09712892594ee26dfa9a3370cd0ada2d",
+  "payload": "K=4 binary law: 16 cases\nn=2: 1 trees; 0 pairs separated\nn=3: 2 trees; 1 pairs separated\nn=4: 5 trees; 10 pairs separated\nn=5: 14 trees; 91 pairs separated\nn=6: 42 trees; 861 pairs separated\nn=7: 132 trees; 8646 pairs separated\nn=8: 429 trees; 91806 pairs separated\nTotal: 101415 pairs; zero assertion failures\n"
+}

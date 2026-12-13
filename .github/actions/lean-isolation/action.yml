@@ -1,0 +1,58 @@
+name: Prepare isolated Lean verification
+description: Install pinned toolchains and delegate cgroup v2 on a disposable GitHub runner
+runs:
+  using: composite
+  steps:
+    - name: Require ephemeral GitHub-hosted Linux
+      shell: bash
+      env:
+        RUNNER_KIND: ${{ runner.environment }}
+      run: |
+        test "$RUNNER_KIND" = github-hosted
+        test "$(uname -sm)" = "Linux x86_64"
+    - name: Install Elan v4.2.4
+      shell: bash
+      run: |
+        curl -L --fail --silent --show-error \
+          -o elan.tar.gz \
+          https://github.com/leanprover/elan/releases/download/v4.2.4/elan-x86_64-unknown-linux-gnu.tar.gz
+        echo "42b94d4244e8353142c456ec0e4ca6528fd898a6c604d4059f494e706e431f63  elan.tar.gz" | sha256sum -c -
+        tar -xzf elan.tar.gz
+        ./elan-init -y --no-modify-path
+        echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+    - name: Verify pinned Lean toolchain
+      shell: bash
+      run: |
+        lean --version
+        lake --version
+    - name: Install pinned Rust toolchain for integration gate
+      shell: bash
+      run: |
+        rustup toolchain install 1.98.1 --profile minimal --component rustfmt --component clippy
+        cargo +1.98.1 fetch --locked
+    - name: Install Linux isolation backend for pinned Lean gate
+      shell: bash
+      run: |
+        sudo apt-get update
+        sudo apt-get install --yes bubblewrap
+        sudo chown root:root /usr/bin/bwrap
+        sudo chmod 4755 /usr/bin/bwrap
+        test "$(stat -c '%U %a' /usr/bin/bwrap)" = "root 4755"
+        bwrap --version
+        prlimit --version
+    - name: Delegate aggregate cgroup v2 subtree
+      shell: bash
+      run: |
+        CGROUP_ROOT="/sys/fs/cgroup/prooflab-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-${GITHUB_JOB}"
+        sudo mkdir "$CGROUP_ROOT"
+        sudo chown "$(id -u):$(id -g)" \
+          "$CGROUP_ROOT" \
+          "$CGROUP_ROOT/cgroup.procs" \
+          "$CGROUP_ROOT/cgroup.subtree_control"
+        chmod 0700 "$CGROUP_ROOT"
+        printf '+cpu +memory +pids\n' > "$CGROUP_ROOT/cgroup.subtree_control"
+        for controller in cpu memory pids; do
+          grep -qw "$controller" "$CGROUP_ROOT/cgroup.subtree_control"
+        done
+        mkdir "$CGROUP_ROOT/manager"
+        echo "PROOFLAB_CGROUP_ROOT=$CGROUP_ROOT" >> "$GITHUB_ENV"

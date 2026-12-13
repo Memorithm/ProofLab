@@ -99,52 +99,17 @@ jobs:
 
   lean:
     name: Lean
+    outputs:
+      receipt: ${{ steps.pin.outputs.receipt }}
+      archive: ${{ steps.pin.outputs.archive }}
     runs-on: ubuntu-latest
     env:
       PROOFLAB_TEST_REVISION: ${{ github.sha }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-      - name: Install Elan v4.2.4
-        run: |
-          curl -L --fail --silent --show-error \
-            -o elan.tar.gz \
-            https://github.com/leanprover/elan/releases/download/v4.2.4/elan-x86_64-unknown-linux-gnu.tar.gz
-          echo "42b94d4244e8353142c456ec0e4ca6528fd898a6c604d4059f494e706e431f63  elan.tar.gz" | sha256sum -c -
-          tar -xzf elan.tar.gz
-          ./elan-init -y --no-modify-path
-          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
-      - name: Verify pinned Lean toolchain
-        run: |
-          lean --version
-          lake --version
-      - name: Install pinned Rust toolchain for integration gate
-        run: |
-          rustup toolchain install 1.98.1 --profile minimal --component rustfmt --component clippy
-          cargo +1.98.1 fetch --locked
-      - name: Install Linux isolation backend for pinned Lean gate
-        run: |
-          sudo apt-get update
-          sudo apt-get install --yes bubblewrap
-          sudo chown root:root /usr/bin/bwrap
-          sudo chmod 4755 /usr/bin/bwrap
-          test "$(stat -c '%U %a' /usr/bin/bwrap)" = "root 4755"
-          bwrap --version
-          prlimit --version
-      - name: Delegate aggregate cgroup v2 subtree
-        run: |
-          CGROUP_ROOT="/sys/fs/cgroup/prooflab-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-${GITHUB_JOB}"
-          sudo mkdir "$CGROUP_ROOT"
-          sudo chown "$(id -u):$(id -g)" \
-            "$CGROUP_ROOT" \
-            "$CGROUP_ROOT/cgroup.procs" \
-            "$CGROUP_ROOT/cgroup.subtree_control"
-          chmod 0700 "$CGROUP_ROOT"
-          printf '+cpu +memory +pids\n' > "$CGROUP_ROOT/cgroup.subtree_control"
-          for controller in cpu memory pids; do
-            grep -qw "$controller" "$CGROUP_ROOT/cgroup.subtree_control"
-          done
-          mkdir "$CGROUP_ROOT/manager"
-          echo "PROOFLAB_CGROUP_ROOT=$CGROUP_ROOT" >> "$GITHUB_ENV"
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/lean-isolation
       - name: Resolve pinned Lake dependencies
         run: lake update
       - name: Check local prerequisites and refuse missing isolation
@@ -180,12 +145,78 @@ jobs:
           export PROOFLAB_LEAN_RUNTIME_ROOT="$(dirname "$(dirname "$PROOFLAB_LAKE_BINARY")")"
           bash scripts/test-specialized.sh isolation_lean_e2e
           export PROOFLAB_OBLIGATION_EVIDENCE="$PROOFLAB_LOG_DIR/obligation"
-          exec bash scripts/test-specialized.sh obligation_e2e
+          bash scripts/test-specialized.sh obligation_e2e
+          exec bash scripts/test-specialized.sh fep_e2e
+      - name: Bind the pilot receipt outside the archive
+        id: pin
+        run: |
+          set -euo pipefail
+          receipt=$(sed -n 's/^FEP receipt //p' "$PROOFLAB_LOG_DIR/fep_e2e.log")
+          [[ "$receipt" =~ ^[0-9a-f]{64}$ ]]
+          echo "receipt=$receipt" >> "$GITHUB_OUTPUT"
+          echo "archive=pl3-lean-$GITHUB_SHA-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
       - name: Retain environment and specialized test reports
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
           name: pl3-lean-${{ github.sha }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/pl3/
+          if-no-files-found: error
+      - name: Remove aggregate cgroup v2 subtree
+        if: always()
+        run: |
+          if [ -n "${PROOFLAB_CGROUP_ROOT:-}" ] && [ -d "$PROOFLAB_CGROUP_ROOT" ]; then
+            sudo rmdir "$PROOFLAB_CGROUP_ROOT/manager"
+            sudo rmdir "$PROOFLAB_CGROUP_ROOT"
+          fi
+
+  fep_replay:
+    name: FEP replay on a fresh VM
+    needs: lean
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/lean-isolation
+      - name: Build the verifier without a compiled FEP module
+        run: |
+          test "$(git rev-parse --verify HEAD)" = "$GITHUB_SHA"
+          MATHLIB_NO_CACHE_ON_UPDATE=1 lake update
+          bash scripts/preflight.sh --require-isolation
+          test ! -e .lake/build/lib/lean/ProofLab/FEP/Phase.olean
+          cargo +1.98.1 build --locked -p prooflab-cli --bin prooflab
+      - name: Restore only the producer job's archive for this run
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: ${{ needs.lean.outputs.archive }}
+          path: ${{ runner.temp }}/producer
+          digest-mismatch: error
+      - name: Check the independent receipt and replay both original obligations
+        env:
+          RECEIPT: ${{ needs.lean.outputs.receipt }}
+        run: |
+          set -euo pipefail
+          [[ "$RECEIPT" =~ ^[0-9a-f]{64}$ ]]
+          store="$RUNNER_TEMP/producer/fep"
+          test "$(sha256sum "$store/receipt.json" | cut -d' ' -f1)" = "$RECEIPT"
+          printf '%s\n' "$$" | sudo tee "$PROOFLAB_CGROUP_ROOT/manager/cgroup.procs" >/dev/null
+          export PROOFLAB_LAKE_BINARY="$(elan which lake)"
+          export PROOFLAB_LEAN_RUNTIME_ROOT="$(dirname "$(dirname "$PROOFLAB_LAKE_BINARY")")"
+          target/debug/prooflab replay-fep --store "$store" --receipt "$RECEIPT" --attempt fresh \
+            | tee "$RUNNER_TEMP/fep-replay.json"
+          test ! -e .lake/build/lib/lean/ProofLab/FEP/Phase.olean
+          jq -e '.ok and .fep.observation == "Observed" and .fep.associativity == "Falsified"
+            and ([.fep.attempts[].attempt] == ["fresh-fepSame", "fresh-fepDifferent"])
+            and all(.fep.attempts[]; .verdict == "accepted" and .proof_id_hex != null)' \
+            "$RUNNER_TEMP/fep-replay.json"
+      - name: Retain the complete cross-VM replay
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: pl35-replay-${{ github.sha }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/producer/fep/
+            ${{ runner.temp }}/fep-replay.json
           if-no-files-found: error
       - name: Remove aggregate cgroup v2 subtree
         if: always()

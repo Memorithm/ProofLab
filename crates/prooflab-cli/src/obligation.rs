@@ -1,5 +1,6 @@
 //! PL-3.1. Only the isolated obligation API can supply a proof for this path.
 mod bundle;
+pub(crate) mod fep;
 mod runtime;
 
 use std::fs::{self, OpenOptions};
