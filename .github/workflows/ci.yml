@@ -128,6 +128,10 @@ jobs:
         run: lake build
       - name: Replay ProofLab through a fresh Lean kernel environment
         run: lake env leanchecker --fresh ProofLab
+      - name: Audit FEP graph theorems
+        run: |
+          set -eo pipefail
+          bash scripts/check-fep-graphs.sh | tee "$PROOFLAB_LOG_DIR/fep-graphs.log"
       - name: Run Rust-to-Lean trust-boundary integration gate
         run: bash scripts/test-specialized.sh lean_e2e
       - name: Check known proofs and the intentional rejection (corpus_e2e)
