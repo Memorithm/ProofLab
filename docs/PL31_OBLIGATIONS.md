@@ -50,8 +50,10 @@ conjecture à l'obligation sans authentifier le producteur.
 
 Le format accepté est volontairement étroit. La déclaration reprend les
 hypothèses dans l'ordre de la revendication, avec une paire de parenthèses
-par hypothèse et une conclusion sur une seule ligne. Le seul import explicite
-pris en charge est la ligne facultative `import Mathlib.Data.Nat.Basic`.
+par hypothèse et une conclusion sur une seule ligne. Un import explicite est
+facultatif et limité à `Mathlib.Data.Nat.Basic` ou à `ProofLab.FEP.Phase`
+pour le [pilote public](PL35_FEP.md). Ce dernier exige la définition compilée
+dans la CLI et enregistre aussi les empreintes de la source et du module.
 
 ```lean
 import Mathlib.Data.Nat.Basic

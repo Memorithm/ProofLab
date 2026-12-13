@@ -131,6 +131,8 @@ Archives de cette révision · [pl3-rust 16688100036](https://github.com/Memorit
 
 ### Pilote de développement
 
+Le [parcours import, réfutation, preuve et rejeu](PL35_FEP.md) traite les trois propositions séparément. La revue humaine de la formalisation et le rejeu par un second opérateur restent à consigner pour la décision B.
+
 - [ ] Ajouter un adaptateur FEP distinct des producteurs existants. Importer une observation publique avec sa révision, le protocole et les octets vérifiés. Refuser une substitution de producteur ou de contenu. Conserver le statut d'observation à l'import.
 - [ ] Définir directement en Lean la [loi de phase au module 4](https://github.com/Memorithm/FEP/blob/8efbc645ee68f966b5ee664ec201dcb4c2278b07/docs/source/FEP_niveau1_separation_exacte_K4.md) à partir du déplacement cyclique. Prouver séparément que le résultat est le premier opérande à parités égales et le second sinon.
 - [ ] Soumettre la conjecture d'associativité sans fournir le témoin au chercheur. Conserver comme contrôle indépendant le triplet `(3, 0, 1)`. Les deux parenthésages donnent respectivement 1 et 3. Tout autre témoin vérifié convient.

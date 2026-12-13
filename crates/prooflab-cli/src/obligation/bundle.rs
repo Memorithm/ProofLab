@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
 use super::{Checked, Fault, VerifyArgs, err_string, integrity};
 
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Bundle {
     pub claim: Claim,
@@ -118,8 +118,10 @@ impl Bundle {
         match self.formal.imports.as_slice() {
             [] => {}
             [name]
-                if name == "Mathlib.Data.Nat.Basic"
-                    && lines.next() == Some("import Mathlib.Data.Nat.Basic") => {}
+                if matches!(
+                    name.as_str(),
+                    "ProofLab.FEP.Phase" | "Mathlib.Data.Nat.Basic"
+                ) && lines.next() == Some(format!("import {name}").as_str()) => {}
             _ => return Err(unsupported("undeclared or unsupported import")),
         }
         let body = &self.claim.body;

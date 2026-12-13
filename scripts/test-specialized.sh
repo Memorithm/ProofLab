@@ -7,7 +7,7 @@ package=prooflab-lean
 case "${1:-}" in
   isolation_e2e|lean_e2e) expected=2 ;;
   corpus_e2e|minimize_e2e|isolation_lean_e2e) expected=1 ;;
-  guide|obligation_e2e) package=prooflab-cli; expected=1 ;;
+  guide|obligation_e2e|fep_e2e) package=prooflab-cli; expected=1 ;;
   *) echo "Unknown specialized test target: ${1:-<missing>}" >&2; exit 2 ;;
 esac
 if [[ -n "${PROOFLAB_LOG_DIR:-}" ]]; then
