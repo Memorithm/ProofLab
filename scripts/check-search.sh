@@ -38,7 +38,7 @@ for problem in addition definition square double; do
     esac
   done
 done
-jq -es 'length == 12 and ([.[] | .trials | length] == [2,1,1,1,3,2,0,0,0,3,3,1])' "$out/comparison.jsonl"
+jq -es 'length == 12 and ([.[] | .trials | length] == [2,1,1,1,3,1,0,0,0,3,3,1])' "$out/comparison.jsonl"
 receipt=$(jq -er '.attempts[1].record.receipt_sha256' "$out/addition-rfl-first/result.json")
 [[ "$receipt" =~ ^[0-9a-f]{64}$ ]]
 if [[ -n "${GITHUB_OUTPUT:-}" ]]; then

@@ -327,5 +327,11 @@ mod tests {
         );
         assert_eq!(Order::RflFirst.scripts(&q), ["rfl", ADD, MUL]);
         assert_eq!(Order::CommFirst.scripts(&q), [ADD, MUL, "rfl"]);
+
+        let definition = Question {
+            left: NatExpr::Bin(NatBinOp::Add, NatAtom::Var, NatAtom::Const(0)),
+            right: NatExpr::Atom(NatAtom::Var),
+        };
+        assert_eq!(Order::Structural.scripts(&definition), ["rfl", ADD, MUL]);
     }
 }
