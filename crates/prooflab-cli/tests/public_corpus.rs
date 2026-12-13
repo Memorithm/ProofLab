@@ -148,17 +148,30 @@ fn bind(
         }
         Solution::Witness(args) => {
             assert_eq!(ty, format!("¬ ({statement})"));
-            let (names, _) = question.binders.split_once(" : ").unwrap();
+            let (names, domain) = question.binders.split_once(" : ").unwrap();
             assert_eq!(args.len(), names.split_whitespace().count());
             assert!(args.iter().all(|arg| matches!(
                 arg.as_str(),
                 "true" | "false" | "True" | "False"
             ) || arg.parse::<u32>().is_ok()));
+            // Explicit Fin constructors make an out-of-range witness fail
+            // elaboration instead of reducing a numeral modulo the size.
+            let terms = if let Some(size) = domain.strip_prefix("Fin ") {
+                let bound = size.parse::<u32>().unwrap();
+                args.iter()
+                    .map(|arg| {
+                        assert!(arg.parse::<u32>().unwrap() < bound, "Fin out of range");
+                        format!("⟨{arg}, by decide⟩")
+                    })
+                    .collect::<Vec<_>>()
+            } else {
+                args.clone()
+            };
             assert_eq!(
                 body,
                 format!(
                     "  intro h\n  have bad := h {}\n  revert bad\n  decide",
-                    args.join(" ")
+                    terms.join(" ")
                 ),
                 "witness differs from Lean"
             );
@@ -290,6 +303,18 @@ fn changed_reference_is_rejected_even_when_the_statement_matches() {
     changed.solution = Solution::Witness(vec!["1".into(), "2".into()]);
     let block = MODULES[0].2.split("\n\n").nth(2).unwrap();
     bind(&questions.questions[1], changed, block, MODULES[0]);
+}
+
+#[test]
+#[should_panic(expected = "Fin out of range")]
+fn finite_witness_cannot_wrap_modulo_the_domain() {
+    let questions: QuestionSheet = serde_json::from_str(QUESTIONS).unwrap();
+    let mut refs: AnswerKey = serde_json::from_str(REFERENCES).unwrap();
+    let i = refs.references.iter().position(|r| r.id == "f03").unwrap();
+    let mut changed = refs.references.remove(i);
+    changed.solution = Solution::Witness(vec!["3".into(), "2".into()]);
+    let block = MODULES[2].2.split("\n\n").nth(3).unwrap();
+    bind(&questions.questions[i], changed, block, MODULES[2]);
 }
 
 fn verify(

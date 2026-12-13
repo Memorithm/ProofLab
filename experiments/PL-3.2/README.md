@@ -31,6 +31,9 @@ l'assertion universelle à ces valeurs puis décide la contradiction, y compris
 les prémisses. L'artefact porte sur la **négation** de la proposition initiale.
 Le [test Rust](../../crates/prooflab-cli/tests/public_corpus.rs) contrôle les
 deux identités, le type exact et les arguments du témoin avant le rejeu.
+Pour les témoins sur `Fin n`, Rust vérifie que chaque valeur est strictement
+inférieure à `n` et Lean exige une preuve de cette borne. Ainsi, 3 ne peut pas
+être lu comme 0 dans `Fin 3`.
 Chaque déclaration passe séparément par l'adaptateur de corpus et son audit
 sans axiomes autorisés. Un échec laisse la ligne indécise et fait échouer le test.
 

@@ -26,7 +26,10 @@ theorem PL32.n05 : ¬ (∀ a b : Nat, (a - b) + b = a) := by
   decide
 
 theorem PL32.n06 : ∀ a b : Nat, (a + b) - b = a := by
-  exact Nat.add_sub_cancel
+  intro a b
+  induction b with
+  | zero => rfl
+  | succ b ih => exact (Nat.succ_sub_succ_eq_sub (a + b) b).trans ih
 
 theorem PL32.n07 : ∀ a b : Nat, a + b = b + a := by
   exact Nat.add_comm

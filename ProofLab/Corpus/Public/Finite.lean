@@ -11,7 +11,7 @@ theorem PL32.f02 : ¬ (∀ b : Bool, (!b) = b) := by
 
 theorem PL32.f03 : ¬ (∀ x y : Fin 3, (x, y).1 = y) := by
   intro h
-  have bad := h 0 2
+  have bad := h ⟨0, by decide⟩ ⟨2, by decide⟩
   revert bad
   decide
 
@@ -30,7 +30,7 @@ theorem PL32.f06 : ¬ (∀ b c : Bool, ((b && c) = false) → b = false) := by
 
 theorem PL32.f07 : ¬ (∀ x y : Fin 4, (x.val % 2 = y.val % 2) → x = y) := by
   intro h
-  have bad := h 1 3
+  have bad := h ⟨1, by decide⟩ ⟨3, by decide⟩
   revert bad
   decide
 

@@ -1,11 +1,6 @@
 import ProofLab.Core.Smoke
 import ProofLab.FEP.Same
 import ProofLab.FEP.Different
-import ProofLab.Corpus.Public.Arithmetic
-import ProofLab.Corpus.Public.Logic
-import ProofLab.Corpus.Public.Finite
-import ProofLab.Corpus.Public.Algebra
-import ProofLab.Corpus.Public.Graphs
 import ProofLab.Corpus.NatIdentity
 import ProofLab.Corpus.NatDecide
 import ProofLab.Corpus.NatAddZero
@@ -13,6 +8,11 @@ import ProofLab.Corpus.NatCases
 import ProofLab.Corpus.Minimize.NatRflRedundant
 import ProofLab.Corpus.Minimize.NatRflDropTrue
 import ProofLab.Corpus.Minimize.NatEqByHyp
+import ProofLab.Corpus.Public.Arithmetic
+import ProofLab.Corpus.Public.Logic
+import ProofLab.Corpus.Public.Finite
+import ProofLab.Corpus.Public.Algebra
+import ProofLab.Corpus.Public.Graphs
 import ProofLab.Descriptive.FiniteStructure
 import ProofLab.Descriptive.FO
 import ProofLab.Descriptive.FOSentence
