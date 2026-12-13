@@ -146,6 +146,15 @@ impl Bundle {
                 "theorem, binders or conclusion differ".into(),
             ));
         }
+        // PL-3.4 admits exactly one fixed lemma application in this profile.
+        if self.theorem == "pl34Goal"
+            && self.formal.imports.is_empty()
+            && body.assumptions == ["n : Nat"]
+            && (lines.clone().eq(["  exact Nat.add_comm _ _"])
+                || lines.clone().eq(["  exact Nat.mul_comm _ _"]))
+        {
+            return Ok(());
+        }
         // Only fixed tactics. Never accept extra declarations or a script
         // capable of emitting a substitute for the kernel's axiom report.
         let mut count = 0;

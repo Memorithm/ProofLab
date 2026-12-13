@@ -9,6 +9,7 @@
 
 mod obligation;
 pub use obligation::fep::{FepReport, PilotArgs, ReplayFepArgs};
+pub use obligation::search::{SearchArgs, SearchReport};
 pub use obligation::{AttemptReport, ReplayArgs, VerifyArgs};
 
 use std::fs;
@@ -51,6 +52,8 @@ pub struct Cli {
 /// Top-level CLI commands.
 #[derive(Debug, Subcommand)]
 pub enum Commands {
+    /// Search a typed universal Nat equality with bounded isolated candidates.
+    SearchNat(SearchArgs),
     /// Import the pinned FEP result, refute associativity and check both parity laws.
     FepPilot(PilotArgs),
     /// Recompute the FEP control and replay both accepted proofs from a closed store.
@@ -274,6 +277,8 @@ pub enum InspectKind {
 #[derive(Debug, Clone, Serialize, Default)]
 pub struct CliReport {
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub search: Option<SearchReport>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub fep: Option<FepReport>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub verification: Option<AttemptReport>,
@@ -453,6 +458,7 @@ pub fn run(cli: Cli) -> ExitCode {
 /// Returns a human-readable error string on I/O, decode, library, or contract failures.
 pub fn execute(cli: Cli) -> Result<CliReport, String> {
     match cli.command {
+        Commands::SearchNat(args) => obligation::search::execute(&args),
         Commands::FepPilot(args) => obligation::fep::pilot(&args),
         Commands::ReplayFep(args) => obligation::fep::replay_pilot(&args),
         Commands::VerifyObligation(args) => obligation::verify(&args),
@@ -463,13 +469,11 @@ pub fn execute(cli: Cli) -> Result<CliReport, String> {
             formal,
             source,
             lake,
-        } => cmd_reproduce(
-            &artifact,
-            &lock,
-            formal.as_deref(),
-            source.as_deref(),
-            &lake,
-        ),
+        } => {
+            let formal = formal.as_deref();
+            let source = source.as_deref();
+            cmd_reproduce(&artifact, &lock, formal, source, &lake)
+        }
         Commands::Falsify => cmd_falsify(),
         Commands::VerifyCorpus {
             repo_root,
@@ -594,6 +598,7 @@ fn cmd_reproduce(
                 minimize: None,
                 inspect: None,
                 transition: None,
+                search: None,
                 fep: None,
                 verification: None,
                 bench_ingest: None,
@@ -625,6 +630,7 @@ fn cmd_reproduce(
                 minimize: None,
                 inspect: None,
                 transition: None,
+        search: None,
         fep: None,
         verification: None,
         bench_ingest: None,
@@ -660,6 +666,7 @@ fn cmd_falsify() -> Result<CliReport, String> {
         minimize: None,
         inspect: None,
         transition: None,
+        search: None,
         fep: None,
         verification: None,
         bench_ingest: None,
@@ -714,6 +721,7 @@ fn cmd_verify_corpus(
         minimize: None,
         inspect: None,
         transition: None,
+        search: None,
         fep: None,
         verification: None,
         bench_ingest: None,
@@ -761,6 +769,7 @@ fn cmd_minimize(
         minimize: Some(entries),
         inspect: None,
         transition: None,
+        search: None,
         fep: None,
         verification: None,
         bench_ingest: None,
@@ -820,6 +829,7 @@ fn cmd_ingest_bench_export(request: &BenchIngestRequest<'_>) -> Result<CliReport
         minimize: None,
         inspect: None,
         transition: None,
+        search: None,
         fep: None,
         verification: None,
         bench_ingest: Some(BenchIngestReport {
@@ -911,6 +921,7 @@ fn cmd_promote(request: &PromoteRequest<'_>) -> Result<CliReport, String> {
             authority: authority.as_str().into(),
             actor_id: promoter_id.into(),
         }),
+        search: None,
         fep: None,
         verification: None,
         bench_ingest: None,
@@ -954,6 +965,7 @@ fn cmd_formalize(
             authority: authority.as_str().into(),
             actor_id: formalizer_id.into(),
         }),
+        search: None,
         fep: None,
         verification: None,
         bench_ingest: None,
@@ -990,6 +1002,7 @@ fn cmd_inspect(
         minimize: None,
         inspect: Some(inspect),
         transition: None,
+        search: None,
         fep: None,
         verification: None,
         bench_ingest: None,
