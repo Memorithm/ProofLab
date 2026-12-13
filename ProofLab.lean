@@ -1,6 +1,11 @@
 import ProofLab.Core.Smoke
 import ProofLab.FEP.Same
 import ProofLab.FEP.Different
+import ProofLab.Corpus.Public.Arithmetic
+import ProofLab.Corpus.Public.Logic
+import ProofLab.Corpus.Public.Finite
+import ProofLab.Corpus.Public.Algebra
+import ProofLab.Corpus.Public.Graphs
 import ProofLab.Corpus.NatIdentity
 import ProofLab.Corpus.NatDecide
 import ProofLab.Corpus.NatAddZero

@@ -132,6 +132,28 @@ jobs:
         run: bash scripts/test-specialized.sh lean_e2e
       - name: Check known proofs and the intentional rejection (corpus_e2e)
         run: bash scripts/test-specialized.sh corpus_e2e
+      - name: Audit the 20 proofs and 20 counterexamples of PL-3.2
+        run: |
+          bash scripts/test-specialized.sh public_corpus
+          jq -e '(.controls | length == 40)
+            and (.families | length == 5)
+            and all(.families[]; .proofs == 4 and .refutations == 4 and .unresolved == 0)
+            and all(.controls[]; .evidence.axioms == []
+              and .evidence.proof.body.claim_id == .evidence.verified_claim.id
+              and (if .verdict == "refutation" then
+                .witness != null and .original_claim.id != .evidence.verified_claim.id
+              else .verdict == "proof" and .witness == null
+                and .original_claim.id == .evidence.verified_claim.id end))' \
+            "$PROOFLAB_LOG_DIR/public-corpus.json"
+      - name: Keep the public replay diagnostics on failure
+        if: failure()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: pl32-diagnostics-${{ github.sha }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/pl3/public_corpus.log
+            ${{ runner.temp }}/pl3/public-corpus.json
+          if-no-files-found: ignore
       - name: Check accepted and rejected assumption removals (minimize_e2e)
         run: bash scripts/test-specialized.sh minimize_e2e
       - name: Exercise Lean CLI examples and replay a real artifact
