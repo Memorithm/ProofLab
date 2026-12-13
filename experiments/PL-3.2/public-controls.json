@@ -1,0 +1,131 @@
+{
+  "schema": "prooflab-public-controls-v1",
+  "split": "public-ci",
+  "family": "arithmetic.nat",
+  "controls": [
+    {
+      "id": "nat-identity-rfl",
+      "group": "reflexivity",
+      "statement": "forall n : Nat, n = n",
+      "assumptions": [
+        "n : Nat"
+      ],
+      "lean": {
+        "file": "ProofLab/Corpus/NatIdentity.lean",
+        "declaration": "ProofLab.Corpus.nat_identity",
+        "expected": "accept"
+      }
+    },
+    {
+      "id": "nat-two-plus-two-decide",
+      "group": "sum-four",
+      "statement": "(2 : Nat) + 2 = 4",
+      "assumptions": [],
+      "lean": {
+        "file": "ProofLab/Corpus/NatDecide.lean",
+        "declaration": "ProofLab.Corpus.two_plus_two",
+        "expected": "accept"
+      }
+    },
+    {
+      "id": "nat-add-zero-induction",
+      "group": "left-zero",
+      "statement": "forall n : Nat, 0 + n = n",
+      "assumptions": [
+        "n : Nat"
+      ],
+      "lean": {
+        "file": "ProofLab/Corpus/NatAddZero.lean",
+        "declaration": "ProofLab.Corpus.zero_add",
+        "expected": "accept"
+      }
+    },
+    {
+      "id": "nat-zero-or-succ-cases",
+      "group": "zero-or-successor",
+      "statement": "forall n : Nat, n = 0 ∨ ∃ m, n = Nat.succ m",
+      "assumptions": [
+        "n : Nat"
+      ],
+      "lean": {
+        "file": "ProofLab/Corpus/NatCases.lean",
+        "declaration": "ProofLab.Corpus.zero_or_succ",
+        "expected": "accept"
+      }
+    },
+    {
+      "id": "nat-false-decide-reject",
+      "group": "sum-five",
+      "statement": "(2 : Nat) + 2 = 5",
+      "assumptions": [],
+      "lean": {
+        "file": "ProofLab/Corpus/Fixtures/RejectedFalse.lean",
+        "declaration": "ProofLab.Corpus.Fixtures.two_plus_two_equals_five",
+        "expected": "reject"
+      }
+    },
+    {
+      "id": "closed-two-plus-two-eq-five",
+      "group": "sum-five",
+      "statement": "(2 : Nat) + 2 = 5",
+      "assumptions": [],
+      "witness": {
+        "n": null,
+        "left": 4,
+        "right": 5
+      }
+    },
+    {
+      "id": "universal-n-plus-one-eq-n",
+      "group": "successor-fixed-point",
+      "statement": "forall n : Nat, n + 1 = n",
+      "assumptions": [
+        "n : Nat"
+      ],
+      "witness": {
+        "n": 0,
+        "left": 1,
+        "right": 0
+      }
+    },
+    {
+      "id": "universal-n-eq-zero",
+      "group": "all-zero",
+      "statement": "forall n : Nat, n = 0",
+      "assumptions": [
+        "n : Nat"
+      ],
+      "witness": {
+        "n": 1,
+        "left": 1,
+        "right": 0
+      }
+    },
+    {
+      "id": "universal-n-mul-zero-eq-n",
+      "group": "all-zero",
+      "statement": "forall n : Nat, n * 0 = n",
+      "assumptions": [
+        "n : Nat"
+      ],
+      "witness": {
+        "n": 1,
+        "left": 0,
+        "right": 1
+      }
+    },
+    {
+      "id": "universal-succ-n-eq-n",
+      "group": "successor-fixed-point",
+      "statement": "forall n : Nat, Nat.succ n = n",
+      "assumptions": [
+        "n : Nat"
+      ],
+      "witness": {
+        "n": 0,
+        "left": 1,
+        "right": 0
+      }
+    }
+  ]
+}
