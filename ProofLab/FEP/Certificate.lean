@@ -71,7 +71,7 @@ theorem row (c : Certificate G H rep) (v : V) (w : Fin n) (hv : Represents G rep
       exact .present hx
   · have lt := Nat.lt_of_not_ge le
     have check := c.edges w ⟨(H.ports w).length, Nat.lt_succ_self _⟩
-    have last : (H.ports w)[(H.ports w).length]? = none :=
+    have last : port (H.ports w) (H.ports w).length = none :=
       beyond (Nat.le_refl _)
     rw [last] at check
     have a := invalid check
