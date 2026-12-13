@@ -70,7 +70,7 @@ Ces commandes ciblent les contrôles du dépôt. Les sources générées ou exte
 ## PL-3.1 — Vérifier, enregistrer et rejouer une obligation
 
 Première implémentation pour [une déclaration préparée et son rejeu isolé](PL31_OBLIGATIONS.md).
-La validation distante via RemoteOps reste distincte des contrôles de la CI publique.
+**Décision A du 13 décembre 2026 · Usage interne pour une obligation préparée.** La révision ProofLab [`5b3578d474e1`](https://github.com/Memorithm/ProofLab/commit/5b3578d474e12a53578d285a811fee6fbbd9290c) a passé la CI publique et la [qualification Linux RemoteOps](https://github.com/Memorithm/RemoteOps/actions/runs/49139873813) sur VM éphémère. Le [workflow intégré](https://github.com/Memorithm/RemoteOps/pull/2380) vérifie séparément les douze verdicts, la filiation des reçus et les budgets. Les références RemoteOps sont réservées aux membres habilités. Le [guide](PL31_OBLIGATIONS.md) précise les limites de ce profil. La décision B reste ouverte.
 
 Le 13 décembre 2026, [la PR #88](https://github.com/Memorithm/ProofLab/pull/88) a été intégrée en [`5b3578d474e1`](https://github.com/Memorithm/ProofLab/commit/5b3578d474e12a53578d285a811fee6fbbd9290c).
 La [CI intégrée](https://github.com/Memorithm/ProofLab/actions/runs/49139643574) a exécuté 288 tests ordinaires et neuf spécialisés. Les [douze tentatives](../crates/prooflab-cli/tests/obligation_e2e.rs) comprennent deux acceptations et dix refus sans preuve supplémentaire. Le profil couvre une déclaration préparée, les empreintes des imports directs et les reçus disponibles. Un échec avant le noyau ne possède pas de reçu noyau. L'[import authentifié](https://github.com/Memorithm/ProofLab/actions/runs/49139643649) conserve le statut `Observed`.
@@ -82,7 +82,7 @@ Archives de cette révision · [pl3-lean 16687023321](https://github.com/Memorit
 - [x] Exposer une commande de vérification d'une `ProofObligation` avec sa déclaration, son fichier Lean, son contrat d'invocation et son environnement observé. Réutiliser `verify_untrusted_obligation_with_lock` pour les sources générées ou tierces.
 - [x] Enregistrer la révision, les empreintes des sources et des imports, les hypothèses, les axiomes autorisés et constatés, les budgets, le reçu du noyau et les diagnostics. Conserver les tentatives infructueuses séparément des preuves.
 - [x] Repartir d'un stockage fermé puis rouvert. Contrôler l'intégrité, relancer le noyau dans l'environnement verrouillé et comparer l'énoncé, la politique et le verdict. Conserver l'identité de chaque exécution.
-- [ ] Qualifier sur Linux via RemoteOps une exécution bornée en temps, mémoire, CPU, processus et volume de sortie. Si un contrôle requis manque, arrêter la tentative et conserver la raison. Ne jamais basculer silencieusement vers une exécution moins isolée.
+- [x] Qualifier sur Linux via RemoteOps une exécution bornée en temps, mémoire, CPU, processus et volume de sortie. Si un contrôle requis manque, arrêter la tentative et conserver la raison. Ne jamais basculer silencieusement vers une exécution moins isolée.
 
 **Validation A.** Une preuve valide survit à la réouverture et au rejeu. Une preuve invalide, une déclaration différente, un axiome interdit, un fichier altéré, un environnement divergent, une isolation absente et un délai expiré ne produisent aucune nouvelle preuve. Le rapport permet de distinguer chacun de ces cas.
 
@@ -100,13 +100,17 @@ L’[inventaire initial des contrôles publics](../experiments/PL-3.2/README.md)
 
 ## PL-3.3 — Chercher des contre-exemples avant les preuves
 
-Premier [contrôle autonome d'associativité sur table finie](PL33_ASSOCIATIVITE.md). Le branchement sur le parcours intégré dépend de A.
+Premier [contrôle autonome d'associativité sur table finie](PL33_ASSOCIATIVITE.md). Le branchement automatique sur une obligation Lean reste à réaliser.
+
+**Validation du noyau le 13 décembre 2026.** [PR #89](https://github.com/Memorithm/ProofLab/pull/89), [révision intégrée `0af8c21a56f8`](https://github.com/Memorithm/ProofLab/commit/0af8c21a56f8b730790645444d9417a8e623813d), [CI](https://github.com/Memorithm/ProofLab/actions/runs/49141056065) et [import](https://github.com/Memorithm/ProofLab/actions/runs/49141056075). Les 293 tests ordinaires et les neuf tests spécialisés ont réussi. Le [rapport FEP](../experiments/PL-3.3/fep-associativity.json) donne (0, 1, 2) au septième essai, avec 2 et 0 pour les deux parenthésages. Le contrôle distinct (3, 0, 1) donne 1 et 3. Le [test](../crates/prooflab-core/tests/finite_associativity.rs) vérifie le blocage de la recherche, les mutations, les bornes et les 16 tables sur deux éléments aux budgets de 0 à 9.
+
+Archives de cette révision · [pl3-rust 16688100036](https://github.com/Memorithm/ProofLab/actions/runs/49141056065/artifacts/16688100036) · [pl3-lean 16687706847](https://github.com/Memorithm/ProofLab/actions/runs/49141056065/artifacts/16687706847) · [bench-execution 16687308913](https://github.com/Memorithm/ProofLab/actions/runs/49141056075/artifacts/16687308913). Les empreintes SHA-256 figurent dans la PR.
 
 **Dépendance** · A pour le parcours intégré. **Responsable** · `prooflab-core`.
 
-- [ ] Étendre [la réfutation existante](../crates/prooflab-core/src/falsify.rs) au-delà des contrôles sur les naturels. Commencer par les tables d'opérations finies, les cas limites et l'énumération déterministe bornée.
-- [ ] Séparer la génération du témoin de sa vérification. Produire un exemple lisible et un enregistrement rejouable, avec le domaine, les bornes, la graine éventuelle et l'identité de la proposition.
-- [ ] Refuser un témoin modifié ou hors hypothèses. Préserver la distinction entre domaine fini entièrement parcouru et recherche interrompue.
+- [x] Étendre [la réfutation existante](../crates/prooflab-core/src/falsify.rs) au-delà des contrôles sur les naturels. Commencer par les tables d'opérations finies, les cas limites et l'énumération déterministe bornée.
+- [x] Séparer la génération du témoin de sa vérification. Produire un exemple lisible et un enregistrement rejouable, avec le domaine, les bornes, la graine éventuelle et l'identité de la proposition.
+- [x] Refuser un témoin modifié ou hors hypothèses. Préserver la distinction entre domaine fini entièrement parcouru et recherche interrompue.
 
 **Validation.** Le vérificateur indépendant accepte le témoin FEP du premier pilote et rejette une version corrompue. Un test confirme que la réfutation bloque la recherche de preuve. Une recherche interrompue reste indécise.
 
