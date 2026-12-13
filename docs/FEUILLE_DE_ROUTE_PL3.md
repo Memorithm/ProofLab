@@ -43,16 +43,20 @@ Ces règles s'appliquent à chaque étape et prolongent le [contrat scientifique
 
 **Responsables techniques** · `prooflab-cli`, `prooflab-lean` et [workflow CI](../.github/workflows/ci.yml). Départ immédiat.
 
-- [ ] **Lot 1.** Déclarer `prooflab` comme exécutable par défaut, conserver l'accès explicite à `prooflab-ingest-execution` et tester les exemples du [guide CLI](../crates/prooflab-cli/README.md).
-- [ ] **Lot 2.** Ajouter `corpus_e2e` et `minimize_e2e` au travail Lean. Vérifier que chacun lance effectivement des tests et que les rejets attendus ne créent aucun artefact de preuve.
-- [ ] **Lot 3.** Documenter un parcours depuis un dépôt propre. Signaler les versions, les capacités d'isolation et toute dépendance absente avant la première tentative.
+- [x] **Lot 1.** Déclarer `prooflab` comme exécutable par défaut, conserver l'accès explicite à `prooflab-ingest-execution` et tester les exemples du [guide CLI](../crates/prooflab-cli/README.md).
+- [x] **Lot 2.** Ajouter `corpus_e2e` et `minimize_e2e` au travail Lean. Vérifier que chacun lance effectivement des tests et que les rejets attendus ne créent aucun artefact de preuve.
+- [x] **Lot 3.** Documenter un parcours depuis un dépôt propre. Signaler les versions, les capacités d'isolation et toute dépendance absente avant la première tentative.
 
 **Validation.** Les cinq faux énoncés du contrôle sont réfutés. Les sept tests spécialisés de la base s'exécutent. Les deux exécutables répondent à `--help`. Les vérifications ordinaires, le contrôle du noyau à neuf et l'import authentifié restent verts sur la révision testée puis sur la révision intégrée.
 
-Commandes de diagnostic dans un dépôt préparé, avec les versions de la CI de départ. Exécuter les deux dernières après la construction Lean. L'option `--bin` évite l'ambiguïté actuelle.
+**Validation PL-3.0 du 13 décembre 2026.** [PR #86](https://github.com/Memorithm/ProofLab/pull/86), [révision intégrée `8d9adab80f8e`](https://github.com/Memorithm/ProofLab/commit/8d9adab80f8ec008ff284ecefdfe10cd87634b83), [CI Rust et Lean](https://github.com/Memorithm/ProofLab/actions/runs/49134511412) et [import authentifié](https://github.com/Memorithm/ProofLab/actions/runs/49134511347). Les 285 tests ordinaires, les sept tests spécialisés de la base et le test Lean du guide ont réussi. Les cinq réfutations bloquent la recherche de preuve. Le corpus contient quatre acceptations et un rejet sans preuve. La minimisation vérifie les deux originaux, accepte un retrait et en rejette un sans preuve. L'import reste au statut `Observed`. La décision A dépend encore de PL-3.1.
+
+Archives de cette révision · [pl3-lean 16684831925](https://github.com/Memorithm/ProofLab/actions/runs/49134511412/artifacts/16684831925) · [pl3-rust 16684378856](https://github.com/Memorithm/ProofLab/actions/runs/49134511412/artifacts/16684378856) · [bench-execution 16685140476](https://github.com/Memorithm/ProofLab/actions/runs/49134511347/artifacts/16685140476). Les empreintes SHA-256 figurent dans la PR. Le [guide de démarrage](PL3_DEMARRAGE.md) détaille les prérequis, les commandes et les limites de l’isolation.
+
+Commandes de diagnostic dans un dépôt préparé. Exécuter les deux dernières après la construction Lean. L’option `--bin` désigne explicitement l’importateur.
 
 ```bash
-cargo +1.98.1 run --locked -p prooflab-cli --bin prooflab -- falsify
+cargo +1.98.1 run --locked -p prooflab-cli -- falsify
 cargo +1.98.1 run --locked -p prooflab-cli --bin prooflab-ingest-execution -- --help
 lake build
 lake env leanchecker --fresh ProofLab
@@ -75,6 +79,8 @@ Ces commandes ciblent les contrôles du dépôt. Les sources générées ou exte
 **Validation A.** Une preuve valide survit à la réouverture et au rejeu. Une preuve invalide, une déclaration différente, un axiome interdit, un fichier altéré, un environnement divergent, une isolation absente et un délai expiré ne produisent aucune nouvelle preuve. Le rapport permet de distinguer chacun de ces cas.
 
 ## PL-3.2 — Construire un corpus mesurable
+
+L’[inventaire initial des contrôles publics](../experiments/PL-3.2/README.md) distingue dix exécutions de référence, neuf énoncés et sept groupes de répartition sur les naturels. Ces exemples exposent leurs solutions et sont exclus d’une évaluation à l’aveugle.
 
 **Dépendance** · Inventaire dès PL-3.0, qualification après A. **Responsables** · corpus Lean et protocoles d'expérience.
 
