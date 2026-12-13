@@ -2,6 +2,8 @@
 
 ProofLab is an experimental research bench for **autonomous formal mathematical discovery**.
 
+**Development plan** · [Feuille de route PL-3 (français)](docs/FEUILLE_DE_ROUTE_PL3.md) — milestones, acceptance criteria and the first FEP pilot.
+
 Its target loop is:
 
 ```text
