@@ -1626,7 +1626,6 @@ mod tests {
 
     #[cfg(unix)]
     mod process_supervision {
-        use std::os::unix::fs::PermissionsExt;
         use std::sync::atomic::{AtomicU64, Ordering};
         use std::time::{Duration, Instant};
 
@@ -1641,19 +1640,18 @@ mod tests {
         }
 
         impl FakeLake {
-            fn new(body: &str) -> Self {
+            fn new(scenario: &str) -> Self {
                 let unique = NEXT_FIXTURE.fetch_add(1, Ordering::Relaxed);
                 let root = std::env::temp_dir()
                     .join(format!("prooflab-process-{}-{unique}", std::process::id()));
                 fs::create_dir_all(&root).unwrap();
                 fs::write(root.join("lakefile.lean"), "").unwrap();
-                let source = root.join("Input.lean");
+                let source = root.join(format!("{scenario}.lean"));
                 fs::write(&source, "theorem input : True := trivial\n").unwrap();
-                let binary = root.join("fake-lake");
-                fs::write(&binary, format!("#!/bin/sh\n{body}\n")).unwrap();
-                let mut permissions = fs::metadata(&binary).unwrap().permissions();
-                permissions.set_mode(0o755);
-                fs::set_permissions(&binary, permissions).unwrap();
+                // Never write the executable while parallel tests are spawning
+                // processes. A fork can briefly inherit a writer (ETXTBSY).
+                let binary =
+                    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/fake-lake.sh");
                 Self {
                     root,
                     binary,
@@ -1684,7 +1682,7 @@ mod tests {
 
         #[test]
         fn timeout_terminates_group_and_reports_measured_timeout() {
-            let fixture = FakeLake::new("sleep 30 &\nwait");
+            let fixture = FakeLake::new("timeout");
             let started = Instant::now();
             let result = fixture.kernel().verify_file(&fixture.source).unwrap();
             assert!(started.elapsed() < Duration::from_secs(2));
@@ -1702,7 +1700,7 @@ mod tests {
 
         #[test]
         fn zero_exit_after_deadline_is_not_accepted() {
-            let fixture = FakeLake::new("sleep 0.05\nexit 0");
+            let fixture = FakeLake::new("late");
             let result = fixture
                 .kernel_with_timeout(Duration::from_millis(20))
                 .verify_file(&fixture.source)
@@ -1716,7 +1714,7 @@ mod tests {
 
         #[test]
         fn parent_exit_cleans_descendant_that_retains_pipes() {
-            let fixture = FakeLake::new("sleep 30 &\nexit 0");
+            let fixture = FakeLake::new("retained-pipes");
             let started = Instant::now();
             let result = fixture.kernel().verify_file(&fixture.source).unwrap();
             assert!(started.elapsed() < Duration::from_secs(2));
@@ -1726,7 +1724,7 @@ mod tests {
 
         #[test]
         fn signal_is_unknown_and_never_mislabeled_as_timeout() {
-            let fixture = FakeLake::new("kill -TERM $$");
+            let fixture = FakeLake::new("signal");
             let result = fixture.kernel().verify_file(&fixture.source).unwrap();
             assert!(!result.accepted);
             assert!(matches!(
@@ -1741,9 +1739,7 @@ mod tests {
 
         #[test]
         fn output_over_limit_fails_closed_without_unbounded_retention() {
-            let fixture = FakeLake::new(
-                "printf 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'",
-            );
+            let fixture = FakeLake::new("overflow");
             let error = fixture.kernel().verify_file(&fixture.source).unwrap_err();
             assert!(error.to_string().contains("output limit"));
         }

@@ -28,6 +28,14 @@ jobs:
         run: cargo +1.98.1 clippy --locked --workspace --all-targets -- -D warnings
       - name: Tests
         run: cargo +1.98.1 test --locked --workspace
+      - name: Repeat the five process supervision controls in parallel
+        run: |
+          set -o pipefail
+          for attempt in 1 2 3; do
+            cargo +1.98.1 test --locked -p prooflab-lean --lib tests::process_supervision:: -- \
+              --test-threads=5 --color never | tee "$RUNNER_TEMP/supervision-$attempt.log"
+            grep -F 'test result: ok. 5 passed; 0 failed;' "$RUNNER_TEMP/supervision-$attempt.log"
+          done
       - name: Run both documented Cargo entry points and five falsification controls
         run: |
           cargo +1.98.1 run --locked -p prooflab-cli -- --help
