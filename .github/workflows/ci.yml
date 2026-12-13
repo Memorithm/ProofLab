@@ -101,6 +101,7 @@ jobs:
     name: Lean
     outputs:
       receipt: ${{ steps.pin.outputs.receipt }}
+      search_receipt: ${{ steps.search.outputs.search_receipt }}
       archive: ${{ steps.pin.outputs.archive }}
     runs-on: ubuntu-latest
     env:
@@ -174,6 +175,13 @@ jobs:
           export PROOFLAB_OBLIGATION_EVIDENCE="$PROOFLAB_LOG_DIR/obligation"
           bash scripts/test-specialized.sh obligation_e2e
           exec bash scripts/test-specialized.sh fep_e2e
+      - name: Compare bounded Nat searches in isolation
+        id: search
+        run: |
+          printf '%s\n' "$" | sudo tee "$PROOFLAB_CGROUP_ROOT/manager/cgroup.procs" >/dev/null
+          export PROOFLAB_LAKE_BINARY="$(elan which lake)"
+          export PROOFLAB_LEAN_RUNTIME_ROOT="$(dirname "$(dirname "$PROOFLAB_LAKE_BINARY")")"
+          exec bash scripts/check-search.sh
       - name: Bind the pilot receipt outside the archive
         id: pin
         run: |
@@ -237,6 +245,23 @@ jobs:
             and ([.fep.attempts[].attempt] == ["fresh-fepSame", "fresh-fepDifferent"])
             and all(.fep.attempts[]; .verdict == "accepted" and .proof_id_hex != null)' \
             "$RUNNER_TEMP/fep-replay.json"
+      - name: Replay the script found after one rejected candidate
+        env:
+          SEARCH_RECEIPT: ${{ needs.lean.outputs.search_receipt }}
+        run: |
+          set -euo pipefail
+          [[ "$SEARCH_RECEIPT" =~ ^[0-9a-f]{64}$ ]]
+          printf '%s\n' "$" | sudo tee "$PROOFLAB_CGROUP_ROOT/manager/cgroup.procs" >/dev/null
+          export PROOFLAB_LAKE_BINARY="$(elan which lake)"
+          export PROOFLAB_LEAN_RUNTIME_ROOT="$(dirname "$(dirname "$PROOFLAB_LAKE_BINARY")")"
+          store="$RUNNER_TEMP/producer/search/addition-rfl-first"
+          target/debug/prooflab replay-obligation --store "$store" --from try-2 \
+            --receipt "$SEARCH_RECEIPT" --attempt fresh > "$RUNNER_TEMP/search-replay.json"
+          jq -e '.ok and .verification.verdict == "accepted" and .verification.proof_id_hex != null' \
+            "$RUNNER_TEMP/search-replay.json"
+          jq -e --arg digest "$SEARCH_RECEIPT" '.parent_receipt == $digest
+            and .observed_axioms == [] and .input.theorem == "pl34Goal"
+            and .input.claim.body.statement == "n + 3 = 3 + n"' "$store/attempts/fresh/record.json"
       - name: Retain the complete cross-VM replay
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
@@ -244,6 +269,8 @@ jobs:
           path: |
             ${{ runner.temp }}/producer/fep/
             ${{ runner.temp }}/fep-replay.json
+            ${{ runner.temp }}/producer/search/
+            ${{ runner.temp }}/search-replay.json
           if-no-files-found: error
       - name: Remove aggregate cgroup v2 subtree
         if: always()

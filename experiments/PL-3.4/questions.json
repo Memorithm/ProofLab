@@ -1,0 +1,6 @@
+{
+  "addition": {"left": {"Bin": ["Add", "Var", {"Const": 3}]}, "right": {"Bin": ["Add", {"Const": 3}, "Var"]}},
+  "definition": {"left": {"Bin": ["Add", "Var", {"Const": 0}]}, "right": {"Atom": "Var"}},
+  "square": {"left": {"Bin": ["Mul", "Var", "Var"]}, "right": {"Atom": "Var"}},
+  "double": {"left": {"Bin": ["Add", "Var", "Var"]}, "right": {"Bin": ["Mul", {"Const": 2}, "Var"]}}
+}

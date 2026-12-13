@@ -2,6 +2,7 @@
 mod bundle;
 pub(crate) mod fep;
 mod runtime;
+pub(crate) mod search;
 
 use std::fs::{self, OpenOptions};
 use std::io::Write;

@@ -1,0 +1,56 @@
+# PL-3.4 · Rechercher et rejouer un script sur les naturels
+
+La commande [search-nat](../crates/prooflab-cli/src/obligation/search.rs)
+traite une égalité universelle à une variable naturelle. Le fichier contient
+uniquement `left` et `right`, deux [expressions NatExpr](../crates/prooflab-core/src/falsify.rs).
+Les atomes sont `"Var"` ou `{"Const": 3}`. Chaque membre est un atome sous
+`Atom`, son successeur sous `Succ`, ou une opération `Bin` sur deux atomes
+avec `Add` ou `Mul`. Le moteur construit l'énoncé et les sondes à partir du
+même arbre. Il n'ouvre ni clé de correction ni fichier de preuve.
+
+## Exemple sous Linux
+
+Utiliser le [profil d'isolation PL-3.1](PL31_OBLIGATIONS.md) avec un dépôt
+préparé, une racine cgroup déléguée et un seul écrivain. Dans cette session,
+depuis la racine du dépôt, exécuter
+
+```bash
+set -euo pipefail
+umask 077
+export PROOFLAB_LAKE_BINARY="$(elan which lake)"
+export PROOFLAB_LEAN_RUNTIME_ROOT="$(dirname "$(dirname "$PROOFLAB_LAKE_BINARY")")"
+bash scripts/preflight.sh --require-isolation
+d="$(mktemp -d)"
+jq '.addition' experiments/PL-3.4/questions.json > "$d/question.json"
+cargo +1.98.1 run --locked -p prooflab-cli -- search-nat \
+  --revision "$(git rev-parse --verify HEAD)" --input "$d/question.json" \
+  --store "$d/search" --order rfl-first --max-attempts 3 | tee "$d/log.json"
+jq -e '.search.verdict == "accepted"' "$d/log.json"
+id="$(jq -er '.search.attempts[-1].record.attempt' "$d/log.json")"
+receipt="$(jq -er '.search.attempts[-1].record.receipt_sha256' "$d/log.json")"
+cargo +1.98.1 run --locked -p prooflab-cli -- replay-obligation \
+  --store "$d/search" --from "$id" --receipt "$receipt" --attempt replay
+```
+
+Conserver le reçu indépendamment du magasin. La CI le transmet à une
+nouvelle VM pour rejouer l'essai retenu sur l'addition.
+
+## Interpréter le résultat
+
+- `falsified` enregistre le témoin et bloque Lean. `accepted` exige une
+  preuve scellée après audit de la déclaration. Ces deux résultats ont le
+  code de sortie 0. Lire le verdict avant d'utiliser une preuve.
+- `exhausted`, `timeout`, `overflow` et `incident` restent indécis
+  et rendent le code 1. Les erreurs d'entrée ou de stockage rendent 2.
+- Le magasin est neuf. `plan.json` fixe la file et le plafond. Les essais
+  isolés ont chacun leur enregistrement PL-3.1. `result.json` conserve
+  le bilan et le temps mural de chaque appel. Une interruption peut laisser
+  un dossier incomplet. Le programme refuse de le réutiliser.
+- Le profil admet les applications exactes de `Nat.add_comm` et `Nat.mul_comm`
+  sur une seule ligne pour `pl34Goal (n : Nat)` sans import. Aucun texte
+  de tactique n'est admis dans l'entrée JSON.
+
+Le [protocole](../experiments/PL-3.4/README.md) et le
+[test](../scripts/check-search.sh) détaillent les quatre contrôles publics.
+Les essais ne mesurent ni la nouveauté mathématique ni la capacité à
+généraliser hors de ces contrôles.
