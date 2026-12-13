@@ -30,7 +30,7 @@ def mark (v : V) : List (Option V) → Fin 4
 
 theorem write (v : V) (ts : List (Option V)) : star (mark v ts) 3 = 3 := by
   induction ts with
-  | nil => rfl
+  | nil => rw [mark]; decide
   | cons t ts ih =>
     rw [mark, ih]
     by_cases h : t = some v

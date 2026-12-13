@@ -6,11 +6,12 @@ theorems=(
   Passive.phases Passive.passive Passive.adaptive
   Active.write Active.hit Active.miss Active.replies Active.same Active.different
   Active.cover Active.unique Active.identifiable
+  Active.decode Active.invalid Active.row Active.invariant Active.representsOfPair Active.certified
 )
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
 {
-  echo 'import ProofLab.FEP.Active'
+  echo 'import ProofLab.FEP.Certificate'
   printf '#print axioms FEP.%s\n' "${theorems[@]}"
 } > "$tmp/Audit.lean"
 lake env lean "$tmp/Audit.lean" | tee "$tmp/result"
