@@ -141,7 +141,9 @@ Le [parcours import, réfutation, preuve et rejeu](PL35_FEP.md) traite les trois
 
 ### Extension aux graphes
 
-- [ ] Formaliser le [contre-exemple passif à quatre portes](https://github.com/Memorithm/FEP/blob/8efbc645ee68f966b5ee664ec201dcb4c2278b07/research/reconstruction/graphes/README.md) et établir la différence de câblage malgré l'égalité des observations.
+Le [bilan des graphes FEP](PL35_GRAPHES.md) sépare les résultats Lean, le contrôleur Rust et les obligations ouvertes. Le [pilote intégré par la PR #91](https://github.com/Memorithm/ProofLab/pull/91) a passé le [rejeu automatisé](https://github.com/Memorithm/ProofLab/actions/runs/49153078680). La décision B reste ouverte.
+
+- [x] Formaliser le [contre-exemple passif à quatre portes](https://github.com/Memorithm/FEP/blob/8efbc645ee68f966b5ee664ec201dcb4c2278b07/research/reconstruction/graphes/README.md) et établir la différence de câblage malgré l'égalité des observations.
 - [ ] Pour la reconstruction active, expliciter les accès aux sorties, les ports ordonnés contigus, le marquage, la remise à zéro et la fiabilité des lectures. Prouver successivement la distinction des représentants, la terminaison puis l'isomorphisme sur la partie accessible.
 
 **Validation.** Rapporter séparément les lemmes acceptés et les obligations encore ouvertes. Le [certificat expérimental FEP](https://github.com/Memorithm/FEP/blob/8efbc645ee68f966b5ee664ec201dcb4c2278b07/results/reconstruction/graph_probe.json) reste une référence de régression. Sa reproduction ne suffit pas à valider le théorème général.

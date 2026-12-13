@@ -110,6 +110,26 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/lean-isolation
+      - name: Trace graph dependencies
+        run: |
+          set -eo pipefail
+          export LEAN_PATH="$RUNNER_TEMP/graphs"
+          mkdir -p "$LEAN_PATH/ProofLab/FEP"
+          for unit in Phase Passive Active Certificate; do
+            lean -o "$LEAN_PATH/ProofLab/FEP/$unit.olean" "ProofLab/FEP/$unit.lean"
+          done
+          {
+            echo 'import ProofLab.FEP.Certificate'
+            echo 'open FEP FEP.Active FEP.Passive'
+            echo 'def finTest : Fin 4 := 3'
+            echo 'def finPair : Fin 4 := ⟨3, by decide⟩'
+            echo 'def lookupTest (v : List Nat) (i : Nat) := v[i]?'
+            for item in finTest finPair lookupTest Fin.ofNat phase star Passive.A usesWire feeds gate eval push singleConsumer bits mark mark.eq_1 mark.eq_2 write read route probe same separate unique decode invalid List.mem_singleton List.mem_cons List.getElem?_eq_none_iff List.getElem?_eq_none List.getElem?_eq_getElem List.map List.range Nat.strongRecOn; do
+              echo "#print axioms $item"
+            done
+          } > "$RUNNER_TEMP/GraphDeps.lean"
+          lean "$RUNNER_TEMP/GraphDeps.lean" || echo 'See diagnostics above'
+          lean "ProofLab/FEP/Discovery.lean"
       - name: Resolve pinned Lake dependencies
         run: lake update
       - name: Check local prerequisites and refuse missing isolation
@@ -126,12 +146,12 @@ jobs:
           grep -F 'PROOFLAB_CGROUP_ROOT must name a delegated cgroup v2 subtree' "$log"
       - name: Build Lean project
         run: lake build
-      - name: Replay ProofLab through a fresh Lean kernel environment
-        run: lake env leanchecker --fresh ProofLab
       - name: Audit FEP graph theorems
         run: |
           set -eo pipefail
           bash scripts/check-fep-graphs.sh | tee "$PROOFLAB_LOG_DIR/fep-graphs.log"
+      - name: Replay ProofLab through a fresh Lean kernel environment
+        run: lake env leanchecker --fresh ProofLab
       - name: Run Rust-to-Lean trust-boundary integration gate
         run: bash scripts/test-specialized.sh lean_e2e
       - name: Check known proofs and the intentional rejection (corpus_e2e)
