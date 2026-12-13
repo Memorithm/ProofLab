@@ -32,6 +32,7 @@ mod eso_eval;
 mod evidence;
 mod falsify;
 mod falsify_evidence;
+pub mod finite_associativity;
 mod fo;
 mod fo_eval;
 mod fo_order_invariance;
