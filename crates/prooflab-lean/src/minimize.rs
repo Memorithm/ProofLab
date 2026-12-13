@@ -241,7 +241,7 @@ pub const ASSUMPTION_MINIMIZATION_CORPUS: &[MinimizationEntry] = &[
             removed_assumption: "h : n = 1",
             weakened_statement: "forall (n : Nat), n = 1",
             relative_path: "ProofLab/Corpus/Fixtures/MinimizeDropHypReject.lean",
-            theorem_name: "ProofLab.Corpus.Fixtures.nat_eq_drop_hyp_reject",
+            theorem_name: "ProofLab.Corpus.Minimize.nat_eq_drop_hyp_reject",
             expected: ExpectedRemovalOutcome::KernelRejects,
         }],
     },
@@ -434,8 +434,8 @@ impl MinimizationPrepared {
     ///
     /// # Errors
     ///
-    /// Propagates trust-boundary contract violations. Individual Lean
-    /// accept/reject outcomes are captured in trial reports.
+    /// Propagates trust-boundary contract violations. Stops before any
+    /// removal if the full statement did not produce an audited proof.
     pub fn verify(
         &self,
         kernel: &LeanKernel,
@@ -448,6 +448,12 @@ impl MinimizationPrepared {
             &self.full_formal_statement,
             &self.full_source_path,
         )?;
+        full_outcome.check_control(None)?;
+        if !full_outcome.result.accepted {
+            return Err(
+                VerificationError::InconclusiveControl(Box::new(full_outcome.result)).into(),
+            );
+        }
         let mut outcomes = vec![full_outcome.clone()];
         let mut trial_reports = Vec::with_capacity(self.trials.len());
 
@@ -459,6 +465,9 @@ impl MinimizationPrepared {
                 &trial.formal_statement,
                 &trial.source_path,
             )?;
+            let tactic = (self.entry_id == "nat-eq-by-hyp-drop-h" && trial.remove_index == 1)
+                .then_some("`rfl`");
+            outcome.check_control(tactic)?;
             let produced_proof = outcome.proof.is_some();
             let removal_outcome = if outcome.result.accepted && produced_proof {
                 RemovalOutcome::Removable

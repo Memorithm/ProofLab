@@ -144,6 +144,38 @@ pub struct VerificationOutcome {
     pub proof: Option<ProofArtifact>,
 }
 
+impl VerificationOutcome {
+    // The pinned controls expect either an audited proof or a specific failed
+    // tactic. A launcher failure, a missing import or a timeout is neither.
+    fn check_control(&self, rejected_tactic: Option<&str>) -> Result<(), VerificationError> {
+        let process = &self.result;
+        if process.termination == ProcessTermination::Exited {
+            match (process.accepted, process.exit_code) {
+                (true, Some(0)) if self.proof.is_some() && self.theorem_audit.is_some() => {
+                    return Ok(());
+                }
+                (false, Some(1)) if self.proof.is_none() && self.theorem_audit.is_none() => {
+                    let mut errors = process
+                        .stdout
+                        .lines()
+                        .chain(process.stderr.lines())
+                        .filter(|line| line.contains(": error"));
+                    if let Some(error) = errors.next()
+                        && errors.next().is_none()
+                        && rejected_tactic.is_none_or(|tactic| error.contains(tactic))
+                    {
+                        return Ok(());
+                    }
+                }
+                _ => {}
+            }
+        }
+        Err(VerificationError::InconclusiveControl(Box::new(
+            process.clone(),
+        )))
+    }
+}
+
 /// PL-2.0 evidence-chain verification result.
 ///
 /// `kernel_result` is the typed content-addressed outcome bound to a
@@ -175,6 +207,7 @@ pub struct ReproduceOutcome {
 #[derive(Debug)]
 pub enum VerificationError {
     Io(std::io::Error),
+    InconclusiveControl(Box<LeanProcessResult>),
     VerificationJobIntegrity,
     FormalStatementIntegrity,
     FormalStatementMismatch,
@@ -195,6 +228,11 @@ impl fmt::Display for VerificationError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Io(error) => write!(formatter, "Lean verification I/O error: {error}"),
+            Self::InconclusiveControl(process) => write!(
+                formatter,
+                "inconclusive Lean control ({:?}, exit {:?}): {}\n{}",
+                process.termination, process.exit_code, process.stdout, process.stderr
+            ),
             Self::VerificationJobIntegrity => {
                 write!(formatter, "content-addressed verification job id mismatch")
             }
@@ -242,7 +280,8 @@ impl std::error::Error for VerificationError {
             Self::ProofArtifact(error) => Some(error),
             Self::Evidence(error) => Some(error),
             Self::TheoremAudit(error) => Some(error),
-            Self::VerificationJobIntegrity
+            Self::InconclusiveControl(_)
+            | Self::VerificationJobIntegrity
             | Self::FormalStatementIntegrity
             | Self::FormalStatementMismatch
             | Self::BackendMismatch
@@ -1362,6 +1401,48 @@ mod tests {
         }
     }
 
+    #[test]
+    fn only_a_clean_tactic_failure_counts_as_the_expected_rejection() {
+        let diagnostic = "Control.lean:5:3: error: Tactic `rfl` failed";
+        let control = |exit_code, termination, stdout| VerificationOutcome {
+            result: process(false, exit_code, termination, stdout, ""),
+            theorem_audit: None,
+            proof: None,
+        };
+        let rejected = control(Some(1), ProcessTermination::Exited, diagnostic);
+        assert!(rejected.check_control(Some("`rfl`")).is_ok());
+        assert!(rejected.check_control(Some("`decide`")).is_err());
+        for incident in [
+            control(
+                Some(1),
+                ProcessTermination::TimedOut { elapsed_ms: 10 },
+                diagnostic,
+            ),
+            control(
+                None,
+                ProcessTermination::Signaled { signal: Some(9) },
+                diagnostic,
+            ),
+            control(Some(127), ProcessTermination::Exited, diagnostic),
+            control(Some(1), ProcessTermination::Exited, "lake: failed to start"),
+            control(
+                Some(1),
+                ProcessTermination::Exited,
+                "X.lean:1:0: error: unknown module",
+            ),
+            control(
+                Some(1),
+                ProcessTermination::Exited,
+                &format!("{diagnostic}\nX.lean:8:1: error: unknown declaration"),
+            ),
+        ] {
+            assert!(matches!(
+                incident.check_control(Some("`rfl`")),
+                Err(VerificationError::InconclusiveControl(_))
+            ));
+        }
+    }
+
     fn obligation_pipeline(formal_source: &[u8]) -> (FormalStatement, ProofObligation) {
         let claim = Claim::new(ClaimBody {
             statement: "n = n".into(),
@@ -1545,7 +1626,6 @@ mod tests {
 
     #[cfg(unix)]
     mod process_supervision {
-        use std::os::unix::fs::PermissionsExt;
         use std::sync::atomic::{AtomicU64, Ordering};
         use std::time::{Duration, Instant};
 
@@ -1560,19 +1640,18 @@ mod tests {
         }
 
         impl FakeLake {
-            fn new(body: &str) -> Self {
+            fn new(scenario: &str) -> Self {
                 let unique = NEXT_FIXTURE.fetch_add(1, Ordering::Relaxed);
                 let root = std::env::temp_dir()
                     .join(format!("prooflab-process-{}-{unique}", std::process::id()));
                 fs::create_dir_all(&root).unwrap();
                 fs::write(root.join("lakefile.lean"), "").unwrap();
-                let source = root.join("Input.lean");
+                let source = root.join(format!("{scenario}.lean"));
                 fs::write(&source, "theorem input : True := trivial\n").unwrap();
-                let binary = root.join("fake-lake");
-                fs::write(&binary, format!("#!/bin/sh\n{body}\n")).unwrap();
-                let mut permissions = fs::metadata(&binary).unwrap().permissions();
-                permissions.set_mode(0o755);
-                fs::set_permissions(&binary, permissions).unwrap();
+                // Never write the executable while parallel tests are spawning
+                // processes. A fork can briefly inherit a writer (ETXTBSY).
+                let binary =
+                    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/fake-lake.sh");
                 Self {
                     root,
                     binary,
@@ -1603,7 +1682,7 @@ mod tests {
 
         #[test]
         fn timeout_terminates_group_and_reports_measured_timeout() {
-            let fixture = FakeLake::new("sleep 30 &\nwait");
+            let fixture = FakeLake::new("timeout");
             let started = Instant::now();
             let result = fixture.kernel().verify_file(&fixture.source).unwrap();
             assert!(started.elapsed() < Duration::from_secs(2));
@@ -1621,7 +1700,7 @@ mod tests {
 
         #[test]
         fn zero_exit_after_deadline_is_not_accepted() {
-            let fixture = FakeLake::new("sleep 0.05\nexit 0");
+            let fixture = FakeLake::new("late");
             let result = fixture
                 .kernel_with_timeout(Duration::from_millis(20))
                 .verify_file(&fixture.source)
@@ -1635,7 +1714,7 @@ mod tests {
 
         #[test]
         fn parent_exit_cleans_descendant_that_retains_pipes() {
-            let fixture = FakeLake::new("sleep 30 &\nexit 0");
+            let fixture = FakeLake::new("retained-pipes");
             let started = Instant::now();
             let result = fixture.kernel().verify_file(&fixture.source).unwrap();
             assert!(started.elapsed() < Duration::from_secs(2));
@@ -1645,7 +1724,7 @@ mod tests {
 
         #[test]
         fn signal_is_unknown_and_never_mislabeled_as_timeout() {
-            let fixture = FakeLake::new("kill -TERM $$");
+            let fixture = FakeLake::new("signal");
             let result = fixture.kernel().verify_file(&fixture.source).unwrap();
             assert!(!result.accepted);
             assert!(matches!(
@@ -1660,9 +1739,7 @@ mod tests {
 
         #[test]
         fn output_over_limit_fails_closed_without_unbounded_retention() {
-            let fixture = FakeLake::new(
-                "printf 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'",
-            );
+            let fixture = FakeLake::new("overflow");
             let error = fixture.kernel().verify_file(&fixture.source).unwrap_err();
             assert!(error.to_string().contains("output limit"));
         }

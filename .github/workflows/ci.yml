@@ -25,9 +25,24 @@ jobs:
       - name: Format
         run: cargo +1.98.1 fmt --all -- --check
       - name: Clippy
-        run: cargo +1.98.1 clippy --workspace --all-targets -- -D warnings
+        run: cargo +1.98.1 clippy --locked --workspace --all-targets -- -D warnings
       - name: Tests
-        run: cargo +1.98.1 test --workspace
+        run: cargo +1.98.1 test --locked --workspace
+      - name: Repeat the five process supervision controls in parallel
+        run: |
+          set -o pipefail
+          for attempt in 1 2 3; do
+            cargo +1.98.1 test --locked -p prooflab-lean --lib tests::process_supervision:: -- \
+              --test-threads=5 --color never | tee "$RUNNER_TEMP/supervision-$attempt.log"
+            grep -F 'test result: ok. 5 passed; 0 failed;' "$RUNNER_TEMP/supervision-$attempt.log"
+          done
+      - name: Run both documented Cargo entry points and five falsification controls
+        run: |
+          cargo +1.98.1 run --locked -p prooflab-cli -- --help
+          cargo +1.98.1 run --locked -p prooflab-cli --bin prooflab-ingest-execution -- --help
+          mkdir -p "$RUNNER_TEMP/pl3"
+          cargo +1.98.1 run --locked -p prooflab-cli -- falsify > "$RUNNER_TEMP/pl3/falsify.json"
+          cat "$RUNNER_TEMP/pl3/falsify.json"
       - name: Install Linux isolation backend
         run: |
           sudo apt-get update
@@ -55,9 +70,16 @@ jobs:
       - name: Qualify untrusted Lean OS isolation
         env:
           PROOFLAB_RUN_ISOLATION_E2E: "1"
+          PROOFLAB_LOG_DIR: ${{ runner.temp }}/pl3
         run: |
           printf '%s\n' "$$" | sudo tee "$PROOFLAB_CGROUP_ROOT/manager/cgroup.procs" >/dev/null
-          exec cargo +1.98.1 test -p prooflab-lean --test isolation_e2e -- --ignored --nocapture
+          exec bash scripts/test-specialized.sh isolation_e2e
+      - name: Retain falsification and OS isolation reports
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: pl3-rust-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/pl3/
+          if-no-files-found: error
       - name: Remove aggregate cgroup v2 subtree
         if: always()
         run: |
@@ -69,6 +91,8 @@ jobs:
   lean:
     name: Lean
     runs-on: ubuntu-latest
+    env:
+      PROOFLAB_TEST_REVISION: ${{ github.sha }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - name: Install Elan v4.2.4
@@ -85,7 +109,9 @@ jobs:
           lean --version
           lake --version
       - name: Install pinned Rust toolchain for integration gate
-        run: rustup toolchain install 1.98.1 --profile minimal
+        run: |
+          rustup toolchain install 1.98.1 --profile minimal --component rustfmt --component clippy
+          cargo +1.98.1 fetch --locked
       - name: Install Linux isolation backend for pinned Lean gate
         run: |
           sudo apt-get update
@@ -112,14 +138,30 @@ jobs:
           echo "PROOFLAB_CGROUP_ROOT=$CGROUP_ROOT" >> "$GITHUB_ENV"
       - name: Resolve pinned Lake dependencies
         run: lake update
+      - name: Check local prerequisites and refuse missing isolation
+        run: |
+          set -o pipefail
+          mkdir -p "$RUNNER_TEMP/pl3"
+          echo "PROOFLAB_LOG_DIR=$RUNNER_TEMP/pl3" >> "$GITHUB_ENV"
+          bash scripts/preflight.sh --require-isolation | tee "$RUNNER_TEMP/pl3/environment.log"
+          log="$RUNNER_TEMP/preflight-without-delegation.log"
+          if env -u PROOFLAB_CGROUP_ROOT bash scripts/preflight.sh --require-isolation 2>"$log"; then
+            echo "Missing cgroup delegation was accepted" >&2
+            exit 1
+          fi
+          grep -F 'PROOFLAB_CGROUP_ROOT must name a delegated cgroup v2 subtree' "$log"
       - name: Build Lean project
         run: lake build
       - name: Replay ProofLab through a fresh Lean kernel environment
         run: lake env leanchecker --fresh ProofLab
       - name: Run Rust-to-Lean trust-boundary integration gate
-        env:
-          PROOFLAB_TEST_REVISION: ${{ github.sha }}
-        run: cargo +1.98.1 test -p prooflab-lean --test lean_e2e -- --ignored --nocapture
+        run: bash scripts/test-specialized.sh lean_e2e
+      - name: Check known proofs and the intentional rejection (corpus_e2e)
+        run: bash scripts/test-specialized.sh corpus_e2e
+      - name: Check accepted and rejected assumption removals (minimize_e2e)
+        run: bash scripts/test-specialized.sh minimize_e2e
+      - name: Exercise Lean CLI examples and replay a real artifact
+        run: bash scripts/test-specialized.sh guide
       - name: Qualify pinned Lean through the isolated Rust API
         env:
           PROOFLAB_RUN_ISOLATED_LEAN_E2E: "1"
@@ -127,7 +169,13 @@ jobs:
           printf '%s\n' "$$" | sudo tee "$PROOFLAB_CGROUP_ROOT/manager/cgroup.procs" >/dev/null
           export PROOFLAB_LAKE_BINARY="$(elan which lake)"
           export PROOFLAB_LEAN_RUNTIME_ROOT="$(dirname "$(dirname "$PROOFLAB_LAKE_BINARY")")"
-          exec cargo +1.98.1 test -p prooflab-lean --test isolation_lean_e2e -- --ignored --nocapture
+          exec bash scripts/test-specialized.sh isolation_lean_e2e
+      - name: Retain environment and specialized test reports
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: pl3-lean-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/pl3/
+          if-no-files-found: error
       - name: Remove aggregate cgroup v2 subtree
         if: always()
         run: |

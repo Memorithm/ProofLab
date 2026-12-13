@@ -287,6 +287,8 @@ impl CorpusPrepared {
             )?,
             None => kernel.verify_job(&self.job, &self.formal_statement, &self.source_path)?,
         };
+        let tactic = (self.entry_id == "nat-false-decide-reject").then_some("`decide`");
+        outcome.check_control(tactic)?;
         let produced_proof = outcome.proof.is_some();
         let matches_expectation = match self.expected {
             ExpectedOutcome::Accept => outcome.result.accepted && produced_proof,
