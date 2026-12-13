@@ -43,6 +43,14 @@ jobs:
           mkdir -p "$RUNNER_TEMP/pl3"
           cargo +1.98.1 run --locked -p prooflab-cli -- falsify > "$RUNNER_TEMP/pl3/falsify.json"
           cat "$RUNNER_TEMP/pl3/falsify.json"
+      - name: Search and independently replay the public FEP table
+        run: |
+          report="$RUNNER_TEMP/pl3/fep-associativity.json"
+          cargo +1.98.1 run --locked -p prooflab-core --example fep_associativity > "$report"
+          cargo +1.98.1 run --locked -p prooflab-core --example fep_associativity -- --replay \
+            < "$report" > "$RUNNER_TEMP/fep-replayed.json"
+          cmp "$report" "$RUNNER_TEMP/fep-replayed.json"
+          cat "$report"
       - name: Install Linux isolation backend
         run: |
           sudo apt-get update

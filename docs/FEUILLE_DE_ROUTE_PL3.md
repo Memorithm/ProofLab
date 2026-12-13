@@ -72,11 +72,16 @@ Ces commandes ciblent les contrôles du dépôt. Les sources générées ou exte
 Première implémentation pour [une déclaration préparée et son rejeu isolé](PL31_OBLIGATIONS.md).
 La validation distante via RemoteOps reste distincte des contrôles de la CI publique.
 
+Le 13 décembre 2026, [la PR #88](https://github.com/Memorithm/ProofLab/pull/88) a été intégrée en [`5b3578d474e1`](https://github.com/Memorithm/ProofLab/commit/5b3578d474e12a53578d285a811fee6fbbd9290c).
+La [CI intégrée](https://github.com/Memorithm/ProofLab/actions/runs/49139643574) a exécuté 288 tests ordinaires et neuf spécialisés. Les [douze tentatives](../crates/prooflab-cli/tests/obligation_e2e.rs) comprennent deux acceptations et dix refus sans preuve supplémentaire. Le profil couvre une déclaration préparée, les empreintes des imports directs et les reçus disponibles. Un échec avant le noyau ne possède pas de reçu noyau. L'[import authentifié](https://github.com/Memorithm/ProofLab/actions/runs/49139643649) conserve le statut `Observed`.
+
+Archives de cette révision · [pl3-lean 16687023321](https://github.com/Memorithm/ProofLab/actions/runs/49139643574/artifacts/16687023321) · [pl3-rust 16687400689](https://github.com/Memorithm/ProofLab/actions/runs/49139643574/artifacts/16687400689) · [bench-execution 16686239609](https://github.com/Memorithm/ProofLab/actions/runs/49139643649/artifacts/16686239609). Les empreintes SHA-256 figurent dans la PR.
+
 **Dépendance** · PL-3.0. **Responsables** · CLI, noyau Rust, adaptateur Lean, stockage et RemoteOps pour l'exécution distante.
 
-- [ ] Exposer une commande de vérification d'une `ProofObligation` avec sa déclaration, son fichier Lean, son contrat d'invocation et son environnement observé. Réutiliser `verify_untrusted_obligation_with_lock` pour les sources générées ou tierces.
-- [ ] Enregistrer la révision, les empreintes des sources et des imports, les hypothèses, les axiomes autorisés et constatés, les budgets, le reçu du noyau et les diagnostics. Conserver les tentatives infructueuses séparément des preuves.
-- [ ] Repartir d'un stockage fermé puis rouvert. Contrôler l'intégrité, relancer le noyau dans l'environnement verrouillé et comparer l'énoncé, la politique et le verdict. Conserver l'identité de chaque exécution.
+- [x] Exposer une commande de vérification d'une `ProofObligation` avec sa déclaration, son fichier Lean, son contrat d'invocation et son environnement observé. Réutiliser `verify_untrusted_obligation_with_lock` pour les sources générées ou tierces.
+- [x] Enregistrer la révision, les empreintes des sources et des imports, les hypothèses, les axiomes autorisés et constatés, les budgets, le reçu du noyau et les diagnostics. Conserver les tentatives infructueuses séparément des preuves.
+- [x] Repartir d'un stockage fermé puis rouvert. Contrôler l'intégrité, relancer le noyau dans l'environnement verrouillé et comparer l'énoncé, la politique et le verdict. Conserver l'identité de chaque exécution.
 - [ ] Qualifier sur Linux via RemoteOps une exécution bornée en temps, mémoire, CPU, processus et volume de sortie. Si un contrôle requis manque, arrêter la tentative et conserver la raison. Ne jamais basculer silencieusement vers une exécution moins isolée.
 
 **Validation A.** Une preuve valide survit à la réouverture et au rejeu. Une preuve invalide, une déclaration différente, un axiome interdit, un fichier altéré, un environnement divergent, une isolation absente et un délai expiré ne produisent aucune nouvelle preuve. Le rapport permet de distinguer chacun de ces cas.
@@ -94,6 +99,8 @@ L’[inventaire initial des contrôles publics](../experiments/PL-3.2/README.md)
 **Validation.** Toutes les preuves de référence sont acceptées et tous les témoins de référence se rejouent. Publier les dénominateurs par famille, les doublons exclus et les cas indécis. Le taux de découverte à partir des seuls énoncés fait l'objet d'une mesure distincte.
 
 ## PL-3.3 — Chercher des contre-exemples avant les preuves
+
+Premier [contrôle autonome d'associativité sur table finie](PL33_ASSOCIATIVITE.md). Le branchement sur le parcours intégré dépend de A.
 
 **Dépendance** · A pour le parcours intégré. **Responsable** · `prooflab-core`.
 
