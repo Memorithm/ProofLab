@@ -5,7 +5,7 @@ theorems=(
   Passive.singleConsumer Passive.noRenaming Passive.bits Passive.collapse
   Passive.phases Passive.passive Passive.adaptive
   Active.write Active.hit Active.miss Active.replies Active.same Active.different
-  Active.cover Active.unique Active.identifiable
+  Active.separate Active.cover Active.unique Active.identifiable
   Active.decode Active.invalid Active.row Active.invariant Active.representsOfPair Active.certified
 )
 tmp=$(mktemp -d)

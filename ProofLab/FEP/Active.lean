@@ -98,6 +98,26 @@ theorem different (G : Network V r) (p q : Path r) (v w : V)
 
 end Register
 
+private def wires {k : Nat} (row : Fin k × Fin k) : List (Fin 8) :=
+  [Fin.ofNat 8 row.1.val, Fin.ofNat 8 row.2.val]
+
+/-- Give the exact passive circuits a single access point at their output. -/
+def instrument (C : Passive.Circuit) : Network (Fin 8) 1 where
+  output _ := 7
+  ports v := match v.val with
+    | 4 => wires C.u
+    | 5 => wires C.v
+    | 6 => wires C.w
+    | 7 => wires C.out
+    | _ => []
+
+/-- Write via ports 0,1 and read via 1,1. Only B routes both impulses to u. -/
+theorem separate :
+    let p : Path 1 := .next (.next (.root 0) 0) 1
+    let q : Path 1 := .next (.next (.root 0) 1) 1
+    probe (instrument Passive.A) [p] q = 1 ∧ probe (instrument Passive.B) [p] q = 3 := by
+  decide
+
 /-- The relation contains precisely the pairs reached by a common path. -/
 def Paired (G : Network V r) (H : Network W r) (v : V) (w : W) : Prop :=
   ∃ p, route G p = some v ∧ route H p = some w

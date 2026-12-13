@@ -41,7 +41,7 @@ theorem invalid {q : Path r} (h : probe G [] q = 0) : route G q = none := by
   cases e : route G q with
   | none => rfl
   | some v =>
-    rw [e] at h
+    rw [e, read, mark] at h
     exact False.elim ((by decide : (1 : Fin 4) ≠ 0) h)
 
 def Represents (G : Network V r) (rep : Fin n → Path r) (v : V) (w : Fin n) : Prop :=
