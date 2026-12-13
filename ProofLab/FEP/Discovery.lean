@@ -28,18 +28,20 @@ def Distinct (G : Network V r) : List (Path r) → Prop
 
 theorem scanPorts {p : Path r} {v : V} (hp : route G p = some v) :
     Scan G p (G.ports v).length := by
-  have step (i : Nat) : route G (.next p i) = (G.ports v)[i]? := by
+  have step (i : Nat) : route G (.next p i) = (port (G.ports v) i) := by
     rw [route, hp]
     rfl
   constructor
   · intro i hi
     change read [] (route G (.next p i)) = 1
-    rw [step, List.getElem?_eq_getElem hi, read, mark]
+    obtain ⟨_, e⟩ := inside hi
+    rw [step, e, read, mark]
     rfl
   · change read [] (route G (.next p (G.ports v).length)) = 0
-    rw [step, List.getElem?_eq_none (Nat.le_refl _)]
+    rw [step, beyond (Nat.le_refl _)]
     rfl
 
+omit [DecidableEq V] in
 private theorem shrink {v : V} {xs : List V} (h : v ∈ xs) :
     ∃ ys : List V, ys.length < xs.length ∧ ∀ w, w ≠ v → w ∈ xs → w ∈ ys := by
   induction h with
@@ -57,6 +59,7 @@ private theorem shrink {v : V} {xs : List V} (h : v ∈ xs) :
     | head => exact .head _
     | tail _ hm => exact .tail _ (keep w ne hm)
 
+omit [DecidableEq V] in
 private theorem images {v : V} {seen : List (Path r)} :
     some v ∈ seen.map (route G) ↔ ∃ p, p ∈ seen ∧ route G p = some v := by
   induction seen with
@@ -68,7 +71,7 @@ private theorem images {v : V} {seen : List (Path r)} :
     rw [List.map_cons]
     constructor
     · intro h
-      rcases List.mem_cons.mp h with e | tail
+      rcases memberCases h with e | tail
       · exact ⟨p, .head _, e.symm⟩
       · obtain ⟨q, hq, eq⟩ := ih.mp tail
         exact ⟨q, .tail _ hq, eq⟩
@@ -85,7 +88,7 @@ private theorem newReply {q : Path r} {v : V} {seen : List (Path r)}
   rw [hq]
   apply ((replies [route G p]).2 v).2
   intro h
-  have e := List.mem_singleton.mp h
+  have e := onlyMember h
   exact fresh (images.mpr ⟨p, hp, e.symm⟩)
 
 /-- The hidden list is used only as a decreasing measure in the proof.

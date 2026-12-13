@@ -13,7 +13,7 @@ structure Certificate (G : Network V r) (H : Network (Fin n) r)
   distinct : ∀ w w', probe G [rep w] (rep w') = 3 → w = w'
   roots : ∀ i, probe G [rep (H.output i)] (.root i) = 3
   edges : ∀ w, ∀ i : Fin ((H.ports w).length + 1),
-    match (H.ports w)[i.val]? with
+    match (port (H.ports w) i.val) with
     | none => probe G [] (.next (rep w) i.val) = 0
     | some u => probe G [rep u] (.next (rep w) i.val) = 3
 
@@ -31,7 +31,7 @@ theorem decode {p q : Path r} (h : probe G [p] q = 3) :
     · exact e
     · have hm : some v ∉ [route G p] := by
         intro a
-        have eq := List.mem_singleton.mp a
+        have eq := onlyMember a
         exact e eq.symm
       have m := ((replies [route G p]).2 v).2 hm
       exact False.elim ((by decide : (1 : Fin 4) ≠ 3) (m.symm.trans h))
@@ -49,14 +49,14 @@ def Represents (G : Network V r) (rep : Fin n → Path r) (v : V) (w : Fin n) : 
 
 /-- Checking exactly the first missing port suffices because the ports form a list. -/
 theorem row (c : Certificate G H rep) (v : V) (w : Fin n) (hv : Represents G rep v w)
-    (i : Nat) : Aligned (Represents G rep) (G.ports v)[i]? (H.ports w)[i]? := by
+    (i : Nat) : Aligned (Represents G rep) (port (G.ports v) i) (port (H.ports w) i) := by
   unfold Represents at hv
-  have step (j : Nat) : route G (.next (rep w) j) = (G.ports v)[j]? := by
+  have step (j : Nat) : route G (.next (rep w) j) = (port (G.ports v) j) := by
     rw [route, hv]
     rfl
   by_cases le : i ≤ (H.ports w).length
   · have check := c.edges w ⟨i, Nat.lt_succ_of_le le⟩
-    cases e : (H.ports w)[i]? with
+    cases e : (port (H.ports w) i) with
     | none =>
       rw [e] at check
       have a := invalid check
@@ -72,13 +72,13 @@ theorem row (c : Certificate G H rep) (v : V) (w : Fin n) (hv : Represents G rep
   · have lt := Nat.lt_of_not_ge le
     have check := c.edges w ⟨(H.ports w).length, Nat.lt_succ_self _⟩
     have last : (H.ports w)[(H.ports w).length]? = none :=
-      List.getElem?_eq_none (Nat.le_refl _)
+      beyond (Nat.le_refl _)
     rw [last] at check
     have a := invalid check
     rw [step] at a
-    have bound := List.getElem?_eq_none_iff.mp a
-    rw [List.getElem?_eq_none (Nat.le_trans bound (Nat.le_of_lt lt)),
-        List.getElem?_eq_none (Nat.le_of_lt lt)]
+    have bound := portBound a
+    rw [beyond (Nat.le_trans bound (Nat.le_of_lt lt)),
+        beyond (Nat.le_of_lt lt)]
     exact .absent
 
 theorem invariant (c : Certificate G H rep) (p : Path r) :

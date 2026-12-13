@@ -2,6 +2,50 @@ import ProofLab.FEP.Passive
 
 namespace FEP.Active
 
+/-- Optional list indexing by structural recursion, without propositional extensionality. -/
+def port {α : Type} : List α → Nat → Option α
+  | [], _ => none
+  | a :: _, 0 => some a
+  | _ :: xs, i+1 => port xs i
+
+theorem beyond {α : Type} {xs : List α} {i : Nat} (h : xs.length ≤ i) :
+    port xs i = none := by
+  induction xs generalizing i with
+  | nil => rfl
+  | cons a xs ih =>
+    cases i with
+    | zero => exact False.elim (Nat.not_succ_le_zero _ h)
+    | succ i => exact ih (Nat.le_of_succ_le_succ h)
+
+theorem inside {α : Type} {xs : List α} {i : Nat} (h : i < xs.length) :
+    ∃ a, port xs i = some a := by
+  induction xs generalizing i with
+  | nil => exact False.elim (Nat.not_lt_zero _ h)
+  | cons a xs ih =>
+    cases i with
+    | zero => exact ⟨a, rfl⟩
+    | succ i => exact ih (Nat.lt_of_succ_lt_succ h)
+
+theorem portBound {α : Type} {xs : List α} {i : Nat} (h : port xs i = none) :
+    xs.length ≤ i := by
+  cases Nat.lt_or_ge i xs.length with
+  | inl lt =>
+    obtain ⟨_, e⟩ := inside lt
+    rw [h] at e
+    cases e
+  | inr ge => exact ge
+
+theorem memberCases {α : Type} {a b : α} {xs : List α} (h : a ∈ b :: xs) :
+    a = b ∨ a ∈ xs := by
+  cases h with
+  | head => exact .inl rfl
+  | tail _ hm => exact .inr hm
+
+theorem onlyMember {α : Type} {a b : α} (h : a ∈ [b]) : a = b := by
+  cases h with
+  | head => rfl
+  | tail _ hm => cases hm
+
 /-- Only the experimenter-facing output numbers and port positions are public.
     A list gives each vertex a finite, ordered, gap-free set of ports. -/
 structure Network (V : Type) (r : Nat) where
@@ -16,7 +60,7 @@ variable {r : Nat} {V W : Type}
 
 def route (G : Network V r) : Path r → Option V
   | .root i => some (G.output i)
-  | .next p i => (route G p).bind fun v => (G.ports v)[i]?
+  | .next p i => (route G p).bind fun v => (port (G.ports v) i)
 
 section Register
 
@@ -99,7 +143,7 @@ theorem different (G : Network V r) (p q : Path r) (v w : V)
 end Register
 
 private def wires {k : Nat} (row : Fin k × Fin k) : List (Fin 8) :=
-  [Fin.ofNat 8 row.1.val, Fin.ofNat 8 row.2.val]
+  [⟨row.1.val % 8, Nat.mod_lt _ (by decide)⟩, ⟨row.2.val % 8, Nat.mod_lt _ (by decide)⟩]
 
 /-- Give the exact passive circuits a single access point at their output. -/
 def instrument (C : Passive.Circuit) : Network (Fin 8) 1 where
@@ -133,7 +177,7 @@ structure AccessibleIso (G : Network V r) (H : Network W r) : Prop where
   uniqueLeft : ∀ v v' w, Paired G H v w → Paired G H v' w → v = v'
   outputs : ∀ i, Paired G H (G.output i) (H.output i)
   ports : ∀ v w, Paired G H v w → ∀ i : Nat,
-    Aligned (Paired G H) (G.ports v)[i]? (H.ports w)[i]?
+    Aligned (Paired G H) (port (G.ports v) i) (port (H.ports w) i)
 
 variable [DecidableEq V] [DecidableEq W] {G : Network V r} {H : Network W r}
 

@@ -2,6 +2,11 @@ import ProofLab.FEP.Phase
 
 namespace FEP
 
+/- Lean's standard Fin literals import propext.
+   Keep the same modular arithmetic. -/
+scoped instance (priority := high) {n k : Nat} : OfNat (Fin (Nat.succ n)) k :=
+  ⟨⟨k % (n+1), Nat.mod_lt _ (Nat.succ_pos n)⟩⟩
+
 /-- Keep the phase computed by the original law, including at intermediate gates. -/
 def star (a b : Fin 4) : Fin 4 :=
   ⟨phase a b, by unfold phase; exact Nat.mod_lt _ (by decide)⟩
