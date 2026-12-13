@@ -144,6 +144,38 @@ pub struct VerificationOutcome {
     pub proof: Option<ProofArtifact>,
 }
 
+impl VerificationOutcome {
+    // The pinned controls expect either an audited proof or a specific failed
+    // tactic. A launcher failure, a missing import or a timeout is neither.
+    fn check_control(&self, rejected_tactic: Option<&str>) -> Result<(), VerificationError> {
+        let process = &self.result;
+        if process.termination == ProcessTermination::Exited {
+            match (process.accepted, process.exit_code) {
+                (true, Some(0)) if self.proof.is_some() && self.theorem_audit.is_some() => {
+                    return Ok(());
+                }
+                (false, Some(1)) if self.proof.is_none() && self.theorem_audit.is_none() => {
+                    let mut errors = process
+                        .stdout
+                        .lines()
+                        .chain(process.stderr.lines())
+                        .filter(|line| line.contains(": error"));
+                    if let Some(error) = errors.next()
+                        && errors.next().is_none()
+                        && rejected_tactic.is_none_or(|tactic| error.contains(tactic))
+                    {
+                        return Ok(());
+                    }
+                }
+                _ => {}
+            }
+        }
+        Err(VerificationError::InconclusiveControl(Box::new(
+            process.clone(),
+        )))
+    }
+}
+
 /// PL-2.0 evidence-chain verification result.
 ///
 /// `kernel_result` is the typed content-addressed outcome bound to a
@@ -175,6 +207,7 @@ pub struct ReproduceOutcome {
 #[derive(Debug)]
 pub enum VerificationError {
     Io(std::io::Error),
+    InconclusiveControl(Box<LeanProcessResult>),
     VerificationJobIntegrity,
     FormalStatementIntegrity,
     FormalStatementMismatch,
@@ -195,6 +228,11 @@ impl fmt::Display for VerificationError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Io(error) => write!(formatter, "Lean verification I/O error: {error}"),
+            Self::InconclusiveControl(process) => write!(
+                formatter,
+                "inconclusive Lean control ({:?}, exit {:?}): {}\n{}",
+                process.termination, process.exit_code, process.stdout, process.stderr
+            ),
             Self::VerificationJobIntegrity => {
                 write!(formatter, "content-addressed verification job id mismatch")
             }
@@ -242,7 +280,8 @@ impl std::error::Error for VerificationError {
             Self::ProofArtifact(error) => Some(error),
             Self::Evidence(error) => Some(error),
             Self::TheoremAudit(error) => Some(error),
-            Self::VerificationJobIntegrity
+            Self::InconclusiveControl(_)
+            | Self::VerificationJobIntegrity
             | Self::FormalStatementIntegrity
             | Self::FormalStatementMismatch
             | Self::BackendMismatch
@@ -1359,6 +1398,48 @@ mod tests {
             stderr: stderr.into(),
             stdout_digest: sha256_bytes(stdout.as_bytes()),
             stderr_digest: sha256_bytes(stderr.as_bytes()),
+        }
+    }
+
+    #[test]
+    fn only_a_clean_tactic_failure_counts_as_the_expected_rejection() {
+        let diagnostic = "Control.lean:5:3: error: Tactic `rfl` failed";
+        let control = |exit_code, termination, stdout| VerificationOutcome {
+            result: process(false, exit_code, termination, stdout, ""),
+            theorem_audit: None,
+            proof: None,
+        };
+        let rejected = control(Some(1), ProcessTermination::Exited, diagnostic);
+        assert!(rejected.check_control(Some("`rfl`")).is_ok());
+        assert!(rejected.check_control(Some("`decide`")).is_err());
+        for incident in [
+            control(
+                Some(1),
+                ProcessTermination::TimedOut { elapsed_ms: 10 },
+                diagnostic,
+            ),
+            control(
+                None,
+                ProcessTermination::Signaled { signal: Some(9) },
+                diagnostic,
+            ),
+            control(Some(127), ProcessTermination::Exited, diagnostic),
+            control(Some(1), ProcessTermination::Exited, "lake: failed to start"),
+            control(
+                Some(1),
+                ProcessTermination::Exited,
+                "X.lean:1:0: error: unknown module",
+            ),
+            control(
+                Some(1),
+                ProcessTermination::Exited,
+                &format!("{diagnostic}\nX.lean:8:1: error: unknown declaration"),
+            ),
+        ] {
+            assert!(matches!(
+                incident.check_control(Some("`rfl`")),
+                Err(VerificationError::InconclusiveControl(_))
+            ));
         }
     }
 

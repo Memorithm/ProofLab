@@ -25,9 +25,14 @@ jobs:
       - name: Format
         run: cargo +1.98.1 fmt --all -- --check
       - name: Clippy
-        run: cargo +1.98.1 clippy --workspace --all-targets -- -D warnings
+        run: cargo +1.98.1 clippy --locked --workspace --all-targets -- -D warnings
       - name: Tests
-        run: cargo +1.98.1 test --workspace
+        run: cargo +1.98.1 test --locked --workspace
+      - name: Run both documented Cargo entry points and five falsification controls
+        run: |
+          cargo +1.98.1 run --locked -p prooflab-cli -- --help
+          cargo +1.98.1 run --locked -p prooflab-cli --bin prooflab-ingest-execution -- --help
+          cargo +1.98.1 run --locked -p prooflab-cli -- falsify
       - name: Install Linux isolation backend
         run: |
           sudo apt-get update
@@ -57,7 +62,7 @@ jobs:
           PROOFLAB_RUN_ISOLATION_E2E: "1"
         run: |
           printf '%s\n' "$$" | sudo tee "$PROOFLAB_CGROUP_ROOT/manager/cgroup.procs" >/dev/null
-          exec cargo +1.98.1 test -p prooflab-lean --test isolation_e2e -- --ignored --nocapture
+          exec bash scripts/test-specialized.sh isolation_e2e
       - name: Remove aggregate cgroup v2 subtree
         if: always()
         run: |
@@ -69,6 +74,8 @@ jobs:
   lean:
     name: Lean
     runs-on: ubuntu-latest
+    env:
+      PROOFLAB_TEST_REVISION: ${{ github.sha }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - name: Install Elan v4.2.4
@@ -85,7 +92,9 @@ jobs:
           lean --version
           lake --version
       - name: Install pinned Rust toolchain for integration gate
-        run: rustup toolchain install 1.98.1 --profile minimal
+        run: |
+          rustup toolchain install 1.98.1 --profile minimal --component rustfmt --component clippy
+          cargo +1.98.1 fetch --locked
       - name: Install Linux isolation backend for pinned Lean gate
         run: |
           sudo apt-get update
@@ -112,14 +121,25 @@ jobs:
           echo "PROOFLAB_CGROUP_ROOT=$CGROUP_ROOT" >> "$GITHUB_ENV"
       - name: Resolve pinned Lake dependencies
         run: lake update
+      - name: Check local prerequisites and refuse missing isolation
+        run: |
+          bash scripts/preflight.sh --require-isolation
+          if env -u PROOFLAB_CGROUP_ROOT bash scripts/preflight.sh --require-isolation; then
+            echo "Missing cgroup delegation was accepted" >&2
+            exit 1
+          fi
       - name: Build Lean project
         run: lake build
       - name: Replay ProofLab through a fresh Lean kernel environment
         run: lake env leanchecker --fresh ProofLab
       - name: Run Rust-to-Lean trust-boundary integration gate
-        env:
-          PROOFLAB_TEST_REVISION: ${{ github.sha }}
-        run: cargo +1.98.1 test -p prooflab-lean --test lean_e2e -- --ignored --nocapture
+        run: bash scripts/test-specialized.sh lean_e2e
+      - name: Check known proofs and the intentional rejection (corpus_e2e)
+        run: bash scripts/test-specialized.sh corpus_e2e
+      - name: Check accepted and rejected assumption removals (minimize_e2e)
+        run: bash scripts/test-specialized.sh minimize_e2e
+      - name: Exercise Lean CLI examples and replay a real artifact
+        run: bash scripts/test-specialized.sh guide
       - name: Qualify pinned Lean through the isolated Rust API
         env:
           PROOFLAB_RUN_ISOLATED_LEAN_E2E: "1"
@@ -127,7 +147,7 @@ jobs:
           printf '%s\n' "$$" | sudo tee "$PROOFLAB_CGROUP_ROOT/manager/cgroup.procs" >/dev/null
           export PROOFLAB_LAKE_BINARY="$(elan which lake)"
           export PROOFLAB_LEAN_RUNTIME_ROOT="$(dirname "$(dirname "$PROOFLAB_LAKE_BINARY")")"
-          exec cargo +1.98.1 test -p prooflab-lean --test isolation_lean_e2e -- --ignored --nocapture
+          exec bash scripts/test-specialized.sh isolation_lean_e2e
       - name: Remove aggregate cgroup v2 subtree
         if: always()
         run: |

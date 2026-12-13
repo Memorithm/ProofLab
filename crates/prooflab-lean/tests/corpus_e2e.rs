@@ -45,6 +45,14 @@ fn known_theorem_corpus_matches_accept_and_reject_expectations() {
                 panic!("corpus entry {} failed closed: {error}", entry.entry_id)
             });
 
+        assert_eq!(report.entry_id, entry.entry_id);
+        assert_eq!(report.expected, entry.expected);
+        assert_eq!(
+            outcome.result.termination,
+            prooflab_lean::ProcessTermination::Exited
+        );
+        assert_eq!(report.produced_proof, outcome.proof.is_some());
+        assert_eq!(report.accepted, outcome.result.accepted);
         assert!(
             report.matches_expectation,
             "corpus entry {} violated expectation {:?}: accepted={}, proof={}, stdout:\n{}\nstderr:\n{}",
@@ -70,15 +78,21 @@ fn known_theorem_corpus_matches_accept_and_reject_expectations() {
                 );
                 assert_eq!(proof.body.repro, repro);
                 // Recover the catalogued proof shape for diversity accounting.
-                let shape = prooflab_lean::KNOWN_THEOREM_CORPUS
+                let catalog = prooflab_lean::KNOWN_THEOREM_CORPUS
                     .iter()
                     .find(|catalog| catalog.id == entry.entry_id)
-                    .map(|catalog| catalog.proof_shape)
                     .expect("prepared entry must remain in the catalog");
-                seen_shapes.insert(shape);
+                assert_eq!(
+                    outcome.theorem_audit.unwrap().theorem_name,
+                    catalog.theorem_name
+                );
+                seen_shapes.insert(catalog.proof_shape);
             }
             ExpectedOutcome::Reject => {
                 rejects += 1;
+                assert_eq!(outcome.result.exit_code, Some(1));
+                assert!(!outcome.result.accepted);
+                assert!(outcome.theorem_audit.is_none());
                 assert!(
                     outcome.proof.is_none(),
                     "reject fixture must never produce a ProofArtifact"
@@ -87,7 +101,8 @@ fn known_theorem_corpus_matches_accept_and_reject_expectations() {
         }
     }
 
-    assert!(accepts >= 3, "need several accept fixtures, got {accepts}");
+    assert!(accepts >= 4, "need four accept fixtures, got {accepts}");
+    println!("corpus controls: {accepts} proofs, {rejects} expected rejection without proof");
     assert_eq!(rejects, 1, "need exactly one intentional reject fixture");
     assert!(
         seen_shapes.len() >= 3,

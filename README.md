@@ -123,6 +123,11 @@ See `docs/SCIRUST_REUSE.md` and `AGENTS.md`.
 
 ## Validation
 
+Start with the [PL-3.0 clean checkout guide](docs/PL3_DEMARRAGE.md) and
+[CLI examples](crates/prooflab-cli/README.md). Fetch the locked dependencies
+before running the combined checks. These commands exercise trusted controls.
+The [Linux CI](.github/workflows/ci.yml) also qualifies the isolation backend.
+
 Rust:
 
 ```bash
@@ -140,7 +145,7 @@ lake build
 Combined:
 
 ```bash
-./scripts/check.sh
+bash scripts/check.sh
 ```
 
 ## Research status

@@ -121,7 +121,12 @@ fn accepted_and_rejected_lean_paths_preserve_the_trust_boundary() {
         "Lean unexpectedly accepted the false theorem. stdout:\n{}\nstderr:\n{}",
         rejected.result.stdout, rejected.result.stderr
     );
-    assert_ne!(rejected.result.exit_code, Some(0));
+    assert_eq!(
+        rejected.result.termination,
+        prooflab_lean::ProcessTermination::Exited
+    );
+    assert_eq!(rejected.result.exit_code, Some(1));
+    assert!(rejected.theorem_audit.is_none());
     assert!(
         rejected.proof.is_none(),
         "a rejected Lean theorem must never produce a proof artifact"
@@ -190,6 +195,11 @@ fn theorem_audit_rejects_sorry_extra_axiom_and_incomplete_import() {
     .unwrap();
     let outcome = kernel.verify_job(&job, &formal, &path).unwrap();
     assert!(!outcome.result.accepted);
+    assert_eq!(
+        outcome.result.termination,
+        prooflab_lean::ProcessTermination::Exited
+    );
+    assert_eq!(outcome.result.exit_code, Some(1));
     assert!(outcome.theorem_audit.is_none());
     assert!(outcome.proof.is_none());
     fs::remove_file(path).unwrap();

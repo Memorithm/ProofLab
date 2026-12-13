@@ -6,9 +6,10 @@
 
 use std::path::PathBuf;
 
-use prooflab_core::{EnvironmentLock, ReproMeta};
+use prooflab_core::{EnvironmentLock, ReproMeta, VerificationJob};
 use prooflab_lean::{
-    ExpectedRemovalOutcome, LeanKernel, RemovalOutcome, prepare_minimization_corpus,
+    ExpectedRemovalOutcome, LeanKernel, ProcessTermination, RemovalOutcome, VerificationOutcome,
+    prepare_minimization_corpus,
 };
 
 fn repo_root() -> PathBuf {
@@ -20,6 +21,18 @@ fn repro_meta() -> ReproMeta {
     repro.prooflab_revision =
         std::env::var("PROOFLAB_TEST_REVISION").unwrap_or_else(|_| "local-integration-test".into());
     repro
+}
+
+fn assert_verified(outcome: &VerificationOutcome, job: &VerificationJob) {
+    assert_eq!(outcome.result.termination, ProcessTermination::Exited);
+    assert_eq!(outcome.result.exit_code, Some(0));
+    assert!(outcome.result.accepted);
+    assert!(outcome.theorem_audit.is_some());
+    let proof = outcome.proof.as_ref().expect("expected an audited proof");
+    assert!(proof.check_id());
+    assert_eq!(proof.body.formal_statement_id, job.formal_statement_id);
+    assert_eq!(proof.body.proof_source_digest, job.proof_source_digest);
+    assert_eq!(proof.body.repro, job.repro);
 }
 
 #[test]
@@ -39,7 +52,7 @@ fn assumption_minimization_matches_accept_and_reject_controls() {
     let mut rejected = 0usize;
 
     for entry in &prepared {
-        let (_outcomes, report) = entry
+        let (outcomes, report) = entry
             .verify(&kernel, Some(&observed))
             .unwrap_or_else(|error| {
                 panic!(
@@ -54,7 +67,16 @@ fn assumption_minimization_matches_accept_and_reject_controls() {
             report.entry_id
         );
 
-        for trial in &report.trials {
+        assert_eq!(outcomes.len(), entry.trials.len() + 1);
+        assert_eq!(report.trials.len(), entry.trials.len());
+        assert_verified(&outcomes[0], &entry.full_job);
+        for ((trial, prepared_trial), outcome) in
+            report.trials.iter().zip(&entry.trials).zip(&outcomes[1..])
+        {
+            assert_eq!(trial.entry_id, entry.entry_id);
+            assert_eq!(trial.remove_index, prepared_trial.remove_index);
+            assert_eq!(trial.expected, prepared_trial.expected);
+            assert_eq!(trial.produced_proof, outcome.proof.is_some());
             assert!(
                 !trial.necessity_claimed,
                 "trial on {} must never claim necessity",
@@ -70,16 +92,23 @@ fn assumption_minimization_matches_accept_and_reject_controls() {
                     removable += 1;
                     assert_eq!(trial.expected, ExpectedRemovalOutcome::KernelAccepts);
                     assert!(trial.produced_proof);
+                    assert_verified(outcome, &prepared_trial.job);
                 }
                 RemovalOutcome::RemovalRejected => {
                     rejected += 1;
                     assert_eq!(trial.expected, ExpectedRemovalOutcome::KernelRejects);
                     assert!(!trial.produced_proof);
+                    assert_eq!(outcome.result.termination, ProcessTermination::Exited);
+                    assert_eq!(outcome.result.exit_code, Some(1));
+                    assert!(!outcome.result.accepted);
+                    assert!(outcome.theorem_audit.is_none());
+                    assert!(outcome.proof.is_none());
                 }
             }
         }
     }
 
+    println!("minimization: {removable} removable, {rejected} expected rejection without proof");
     assert!(
         removable >= 1,
         "need at least one Removable control, got {removable}"
