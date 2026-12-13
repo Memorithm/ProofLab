@@ -1,4 +1,70 @@
-# PL-3.2 — Inventaire initial des contrôles publics
+# PL-3.2 — Contrôles publics de vérification
+
+## Série de 40 énoncés
+
+Le [questionnaire](questions.json) contient les variables, les hypothèses et
+la conclusion. Les [définitions](../../ProofLab/Corpus/Public/Definitions.lean)
+sont les seules données Lean communes. La [clé de correction](references.json)
+associe chaque identifiant à son groupe et à une preuve ou un témoin. Les
+déclarations Lean portent le même identifiant dans l'espace de noms `PL32`.
+
+| Source de référence | Domaine | Preuves attendues | Témoins attendus |
+|---|---|---:|---:|
+| [Arithmétique](../../ProofLab/Corpus/Public/Arithmetic.lean) | Naturels, soustraction tronquée et division entière | 4 | 4 |
+| [Logique](../../ProofLab/Corpus/Public/Logic.lean) | Propositions, implication et négation | 4 | 4 |
+| [Structures finies](../../ProofLab/Corpus/Public/Finite.lean) | Booléens, couples et résidus | 4 | 4 |
+| [Algèbre](../../ProofLab/Corpus/Public/Algebra.lean) | Opérations modulo 3 et 4 | 4 | 4 |
+| [Graphes](../../ProofLab/Corpus/Public/Graphs.lean) | Chemin et cycle orientés, étoile et clique sans boucle | 4 | 4 |
+
+Ces contrôles élémentaires sont définis dans ce dépôt. Les huit empreintes
+[SHA-256](SHA256SUMS) fixent les entrées, la clé, les définitions et les cinq
+modules à la même révision. Utiliser un dépôt propre avec les fins de ligne LF.
+Les dix exécutions historiques ci-dessous sont exclues du dénominateur de 40.
+Le contrôle refuse les identités de proposition en double et toute répétition
+textuelle de PL-1 après normalisation des espaces et de `forall`. Il ne décide
+pas de l'équivalence logique. Les 18 groupes sont éditoriaux. Par exemple,
+les diviseurs de zéro et la simplification multiplicative restent ensemble.
+
+Pour `a07`, la multiplication par 2 modulo 4 donne le même résultat pour
+1 et 3. Le témoin fixe donc les trois variables à 2, 1 et 3. Lean applique
+l'assertion universelle à ces valeurs puis décide la contradiction, y compris
+les prémisses. L'artefact porte sur la **négation** de la proposition initiale.
+Le [test Rust](../../crates/prooflab-cli/tests/public_corpus.rs) contrôle les
+deux identités, le type exact et les arguments du témoin avant le rejeu.
+Pour les témoins sur `Fin n`, Rust vérifie que chaque valeur est strictement
+inférieure à `n` et Lean exige une preuve de cette borne. Ainsi, 3 ne peut pas
+être lu comme 0 dans `Fin 3`.
+Chaque déclaration passe séparément par l'adaptateur de corpus et son audit
+sans axiomes autorisés. Un échec laisse la ligne indécise et fait échouer le test.
+
+### Rejouer la série publique
+
+Depuis la racine du dépôt préparé selon le [guide](../../docs/PL3_DEMARRAGE.md),
+avec les dépendances verrouillées et un dossier de sortie neuf, exécuter
+
+```bash
+set -euo pipefail
+sha256sum --check experiments/PL-3.2/SHA256SUMS
+cargo +1.98.1 test --locked -p prooflab-cli --test public_corpus
+lake build
+lake env leanchecker --fresh ProofLab
+export PROOFLAB_TEST_REVISION="$(git rev-parse --verify HEAD)"
+export PROOFLAB_LOG_DIR="$(mktemp -d)"
+bash scripts/test-specialized.sh public_corpus
+jq '.families' "$PROOFLAB_LOG_DIR/public-corpus.json"
+```
+
+La CI conserve le JSON dans l'archive `pl3-lean` avec les identités, les
+témoins, les déclarations, les travaux Lean et les artefacts vérifiés. Si le
+rejeu se termine avec des échecs, elle conserve le rapport de diagnostic
+disponible. Une erreur de construction en amont peut empêcher tout rejeu.
+
+Ces fichiers publics sont dédiés à la régression. Ils n'établissent aucun
+taux de découverte. Pour un essai à partir des questions seules, exclure
+la clé, les modules de réponses, l'import global `ProofLab`, leurs fichiers
+compilés et les rapports. Aucun jeu de développement ou réservé n'est ouvert.
+
+## Inventaire initial des contrôles publics
 
 Le [manifeste](public-controls.json) ne contient que les contrôles connus
 de la CI. Il expose les solutions et les témoins. Ne jamais le donner en

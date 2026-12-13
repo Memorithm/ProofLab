@@ -10,6 +10,6 @@ lake build
 lake env leanchecker --fresh ProofLab
 PROOFLAB_TEST_REVISION="$(git rev-parse --verify HEAD)"
 export PROOFLAB_TEST_REVISION
-for target in lean_e2e corpus_e2e minimize_e2e guide; do
+for target in lean_e2e corpus_e2e public_corpus minimize_e2e guide; do
   bash scripts/test-specialized.sh "$target"
 done

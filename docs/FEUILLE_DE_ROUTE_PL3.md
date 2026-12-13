@@ -90,6 +90,8 @@ Archives de cette révision · [pl3-lean 16687023321](https://github.com/Memorit
 
 L’[inventaire initial des contrôles publics](../experiments/PL-3.2/README.md) distingue dix exécutions de référence, neuf énoncés et sept groupes de répartition sur les naturels. Ces exemples exposent leurs solutions et sont exclus d’une évaluation à l’aveugle.
 
+La [série publique de 40 énoncés](../experiments/PL-3.2/README.md) couvre cinq familles. Chaque famille fournit quatre preuves et quatre témoins. Le [rejeu](../crates/prooflab-cli/tests/public_corpus.rs) contrôle séparément les preuves des propositions vraies et les preuves des négations. La série reste hors des mesures de découverte. La cible de 100 + 100 et le protocole de séparation des jeux restent ouverts.
+
 **Dépendance** · Inventaire dès PL-3.0, qualification après A. **Responsables** · corpus Lean et protocoles d'expérience.
 
 - [ ] Viser successivement **20 puis 100 théorèmes connus** et **20 puis 100 conjectures fausses**. Ce sont des objectifs de couverture. Répartir les cas entre arithmétique, logique, structures finies, algèbre et graphes.
