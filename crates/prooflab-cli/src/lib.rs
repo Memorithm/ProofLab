@@ -7,6 +7,9 @@
 
 #![forbid(unsafe_code)]
 
+mod obligation;
+pub use obligation::{AttemptReport, ReplayArgs, VerifyArgs};
+
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -32,7 +35,7 @@ use serde::Serialize;
 #[derive(Debug, Parser)]
 #[command(
     name = "prooflab",
-    about = "ProofLab entry point for reproduce / falsify / verify-corpus / minimize / ingest-bench-export / promote / formalize / inspect",
+    about = "ProofLab verification, isolated obligation replay and research controls",
     long_about = "Exposes existing library APIs for agents and local UX.\n\
 Lean remains the sole PROVED authority. Cheap falsification may record FALSIFIED only.\n\
 Reproduce success is environment/integrity confirmation, not proof status.\n\
@@ -47,6 +50,10 @@ pub struct Cli {
 /// Top-level CLI commands.
 #[derive(Debug, Subcommand)]
 pub enum Commands {
+    /// Verify a prepared obligation in the Linux sandbox and record the attempt.
+    VerifyObligation(VerifyArgs),
+    /// Reopen an accepted attempt by digest and run the isolated kernel again.
+    ReplayObligation(ReplayArgs),
     /// Check a stored proof artifact against an observed environment lock.
     ///
     /// Without `--source` / `--formal`, only integrity + lock binding run (core
@@ -259,8 +266,10 @@ pub enum InspectKind {
 }
 
 /// Machine-readable CLI outcome envelope.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Default)]
 pub struct CliReport {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub verification: Option<AttemptReport>,
     pub command: String,
     pub ok: bool,
     pub notes: Vec<String>,
@@ -437,6 +446,8 @@ pub fn run(cli: Cli) -> ExitCode {
 /// Returns a human-readable error string on I/O, decode, library, or contract failures.
 pub fn execute(cli: Cli) -> Result<CliReport, String> {
     match cli.command {
+        Commands::VerifyObligation(args) => obligation::verify(&args),
+        Commands::ReplayObligation(args) => obligation::replay(&args),
         Commands::Reproduce {
             artifact,
             lock,
@@ -574,6 +585,7 @@ fn cmd_reproduce(
                 minimize: None,
                 inspect: None,
                 transition: None,
+                verification: None,
                 bench_ingest: None,
             })
         }
@@ -603,6 +615,7 @@ fn cmd_reproduce(
                 minimize: None,
                 inspect: None,
                 transition: None,
+        verification: None,
         bench_ingest: None,
             })
         }
@@ -636,6 +649,7 @@ fn cmd_falsify() -> Result<CliReport, String> {
         minimize: None,
         inspect: None,
         transition: None,
+        verification: None,
         bench_ingest: None,
     })
 }
@@ -688,6 +702,7 @@ fn cmd_verify_corpus(
         minimize: None,
         inspect: None,
         transition: None,
+        verification: None,
         bench_ingest: None,
     })
 }
@@ -733,6 +748,7 @@ fn cmd_minimize(
         minimize: Some(entries),
         inspect: None,
         transition: None,
+        verification: None,
         bench_ingest: None,
     })
 }
@@ -790,6 +806,7 @@ fn cmd_ingest_bench_export(request: &BenchIngestRequest<'_>) -> Result<CliReport
         minimize: None,
         inspect: None,
         transition: None,
+        verification: None,
         bench_ingest: Some(BenchIngestReport {
             manifest_id_hex: hex32(&ingest.manifest_id.0),
             bench: ingest.bench.as_str().into(),
@@ -879,6 +896,7 @@ fn cmd_promote(request: &PromoteRequest<'_>) -> Result<CliReport, String> {
             authority: authority.as_str().into(),
             actor_id: promoter_id.into(),
         }),
+        verification: None,
         bench_ingest: None,
     })
 }
@@ -920,6 +938,7 @@ fn cmd_formalize(
             authority: authority.as_str().into(),
             actor_id: formalizer_id.into(),
         }),
+        verification: None,
         bench_ingest: None,
     })
 }
@@ -954,6 +973,7 @@ fn cmd_inspect(
         minimize: None,
         inspect: Some(inspect),
         transition: None,
+        verification: None,
         bench_ingest: None,
     })
 }

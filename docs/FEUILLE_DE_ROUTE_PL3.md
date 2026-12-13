@@ -69,6 +69,9 @@ Ces commandes ciblent les contrôles du dépôt. Les sources générées ou exte
 
 ## PL-3.1 — Vérifier, enregistrer et rejouer une obligation
 
+Première implémentation pour [une déclaration préparée et son rejeu isolé](PL31_OBLIGATIONS.md).
+La validation distante via RemoteOps reste distincte des contrôles de la CI publique.
+
 **Dépendance** · PL-3.0. **Responsables** · CLI, noyau Rust, adaptateur Lean, stockage et RemoteOps pour l'exécution distante.
 
 - [ ] Exposer une commande de vérification d'une `ProofObligation` avec sa déclaration, son fichier Lean, son contrat d'invocation et son environnement observé. Réutiliser `verify_untrusted_obligation_with_lock` pour les sources générées ou tierces.

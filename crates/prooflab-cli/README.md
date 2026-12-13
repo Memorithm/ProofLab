@@ -3,6 +3,10 @@
 Run the examples from the workspace root with the Rust toolchain from CI.
 Cargo selects `prooflab` by default. Select the execution importer explicitly.
 
+See the [isolated obligation guide](../../docs/PL31_OBLIGATIONS.md) for
+`verify-obligation` and `replay-obligation`. These commands require Linux,
+the pinned project and a delegated cgroup. Each records a distinct attempt.
+
 ## Checks with no Lean installation
 
 ```bash
