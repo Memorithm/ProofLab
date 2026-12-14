@@ -146,7 +146,7 @@ impl Bundle {
                 "theorem, binders or conclusion differ".into(),
             ));
         }
-        // PL-3.4 admits exactly one fixed lemma application in this profile.
+        // PL-3.4 admits one line from the finite lemma grammar in this profile.
         if self.theorem == "pl34Goal"
             && self.formal.imports.is_empty()
             && body.assumptions == ["n : Nat"]

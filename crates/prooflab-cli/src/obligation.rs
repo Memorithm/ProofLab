@@ -67,7 +67,8 @@ pub struct ReplayArgs {
     receipt: String,
 }
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct AttemptReport {
     pub attempt: String,
     pub receipt_sha256: String,

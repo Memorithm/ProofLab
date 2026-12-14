@@ -31,11 +31,20 @@ enum Order {
     RflFirst,
     CommFirst,
     Structural,
+    Compose,
 }
 
 impl Order {
-    fn scripts(self, question: &Question) -> [&'static str; 3] {
+    fn scripts(self, question: &Question) -> [String; 3] {
         match self {
+            Self::Compose => {
+                if let (Some(left), Some(right)) = (reduce(question.left), reduce(question.right))
+                    && left != right
+                {
+                    return ["rfl".into(), compose(left, right), ADD.into()];
+                }
+                return Self::Structural.scripts(question);
+            }
             Self::RflFirst => ["rfl", ADD, MUL],
             Self::CommFirst => [ADD, MUL, "rfl"],
             Self::Structural => {
@@ -47,19 +56,48 @@ impl Order {
                     (Bin(Mul, ..), Bin(Add, ..)) => [TWO_MUL, MUL_TWO, "rfl"],
                     (Bin(Add, ..), Bin(Add, ..)) => [ADD, "rfl", MUL],
                     (Bin(Mul, ..), Bin(Mul, ..)) => [MUL, "rfl", ADD],
-                    _ => Self::RflFirst.scripts(question),
+                    _ => ["rfl", ADD, MUL],
                 }
             }
         }
+        .map(str::to_owned)
     }
+}
+
+// Each rule has the same target n. No Lean fragment comes from the input.
+const RULES: [&str; 4] = ["Nat.zero_add", "Nat.add_zero", "Nat.one_mul", "Nat.mul_one"];
+
+fn reduce(expr: NatExpr) -> Option<&'static str> {
+    use NatAtom::{Const, Var};
+    use NatBinOp::{Add, Mul};
+    use NatExpr::Bin;
+
+    match expr {
+        Bin(Add, Const(0), Var) => Some(RULES[0]),
+        Bin(Add, Var, Const(0)) => Some(RULES[1]),
+        Bin(Mul, Const(1), Var) => Some(RULES[2]),
+        Bin(Mul, Var, Const(1)) => Some(RULES[3]),
+        _ => None,
+    }
+}
+
+fn compose(left: &str, right: &str) -> String {
+    format!("exact Eq.trans ({left} n) ({right} n).symm")
 }
 
 // The declaration validator also runs when a stored proof is replayed.
 pub(super) fn allowed_lemma(line: &str) -> bool {
+    let Some(script) = line.strip_prefix("  ") else {
+        return false;
+    };
     matches!(
-        line.strip_prefix("  "),
-        Some(ADD | MUL | TWO_MUL | MUL_TWO | TWO_MUL_REV | MUL_TWO_REV)
-    )
+        script,
+        ADD | MUL | TWO_MUL | MUL_TWO | TWO_MUL_REV | MUL_TWO_REV
+    ) || RULES.iter().any(|left| {
+        RULES
+            .iter()
+            .any(|right| left != right && script == compose(left, right))
+    })
 }
 
 #[derive(Debug, Args)]
@@ -67,7 +105,7 @@ pub struct SearchArgs {
     /// JSON with exactly two `NatExpr` members, left and right.
     #[arg(long)]
     input: PathBuf,
-    /// New single-writer directory for one problem and one strategy.
+    /// Single-writer directory for one problem and one strategy.
     #[arg(long)]
     store: PathBuf,
     /// Full expected Git revision for isolated verification.
@@ -77,6 +115,12 @@ pub struct SearchArgs {
     order: Order,
     #[arg(long, default_value_t = 3, value_parser = clap::value_parser!(u8).range(1..=3))]
     max_attempts: u8,
+    /// Pause after a rejected attempt if another trial remains.
+    #[arg(long)]
+    step: bool,
+    /// Independently retained checkpoint SHA-256 from a paused run.
+    #[arg(long)]
+    resume: Option<String>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -107,9 +151,10 @@ fn render(expr: NatExpr) -> String {
     }
 }
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Trial {
-    script: &'static str,
+    script: String,
     wall_ms: u128,
     record: AttemptReport,
 }
@@ -120,6 +165,8 @@ pub struct SearchReport {
     probes: Vec<(u64, u64, u64)>,
     attempts: Vec<Trial>,
     remaining: u8,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    checkpoint_sha256: Option<String>,
     falsification: Option<(Box<FalsificationRecord>, Box<CounterexampleWitness>)>,
 }
 
@@ -159,10 +206,120 @@ fn prepare(
     Ok(bundle)
 }
 
+fn bind(args: &SearchArgs, name: &str, bytes: &[u8]) -> Result<(), String> {
+    let path = args.store.join(name);
+    if args.resume.is_none() {
+        return persist(&path, bytes);
+    }
+    if read_bounded(&path, 1 << 20)? != bytes {
+        return Err(format!("resume mismatch in {name}"));
+    }
+    Ok(())
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct Checkpoint {
+    plan_sha256: String,
+    attempts: Vec<Trial>,
+}
+
+fn plan_digest(args: &SearchArgs) -> Result<String, String> {
+    let bytes = read_bounded(&args.store.join("plan.json"), 1 << 20)?;
+    Ok(hex32(&sha256_bytes(&bytes)))
+}
+
+fn pause(args: &SearchArgs, report: &mut SearchReport) -> Result<(), String> {
+    let bytes = serde_json::to_vec(&Checkpoint {
+        plan_sha256: plan_digest(args)?,
+        attempts: report.attempts.clone(),
+    })
+    .map_err(err_string)?;
+    let digest = hex32(&sha256_bytes(&bytes));
+    persist(&args.store.join(format!("pause-{digest}.json")), &bytes)?;
+    report.checkpoint_sha256 = Some(digest);
+    report.verdict = "paused";
+    Ok(())
+}
+
+fn check_rejection(args: &SearchArgs, trial: &Trial, input: &Bundle) -> Result<(), String> {
+    let dir = super::attempt_dir(&args.store, &trial.record.attempt)?;
+    let bytes = read_bounded(&dir.join("record.json"), 32 << 20)?;
+    if hex32(&sha256_bytes(&bytes)) != trial.record.receipt_sha256
+        || dir.join("pending.json").try_exists().map_err(err_string)?
+    {
+        return Err("uncommitted or altered rejection".into());
+    }
+    let old: super::Record = serde_json::from_slice(&bytes).map_err(err_string)?;
+    let mut measurements = std::collections::BTreeMap::new();
+    let runtime = super::runtime::Runtime::observe(input, &mut measurements).map_err(|e| e.1)?;
+    let policy = super::TheoremAuditPolicy::new(&input.theorem, std::iter::empty::<&str>())
+        .map_err(err_string)?;
+    let job = runtime.job(input, &policy).map_err(|e| e.1)?;
+    if old.schema != super::SCHEMA
+        || old.attempt != trial.record.attempt
+        || old.input.as_ref() != Some(input)
+        || old.verdict != "rejected"
+        || old.proof_id.is_some()
+        || old.observed.as_ref() != Some(&runtime.lock)
+        || old.measurements != measurements
+        || old.job.as_ref() != Some(&job)
+        || !old.allowed_axioms.is_empty()
+    {
+        return Err("rejection, environment or job mismatch".into());
+    }
+    Ok(())
+}
+
+fn restore(
+    args: &SearchArgs,
+    digest: &str,
+    claim: &Claim,
+    candidate: &ConjectureCandidate,
+    queue: &[String; 3],
+    report: &mut SearchReport,
+) -> Result<(), String> {
+    if digest.len() != 64 || !digest.bytes().all(|c| c.is_ascii_hexdigit()) {
+        return Err("expected checkpoint SHA-256".into());
+    }
+    let path = args.store.join(format!("pause-{digest}.json"));
+    let bytes = read_bounded(&path, 1 << 20)?;
+    if hex32(&sha256_bytes(&bytes)) != digest {
+        return Err("checkpoint receipt mismatch".into());
+    }
+    let saved: Checkpoint = serde_json::from_slice(&bytes).map_err(err_string)?;
+    let count = saved.attempts.len();
+    let finished = args.store.join("result.json").try_exists().map_err(err_string)?;
+    let attempts = fs::read_dir(args.store.join("attempts")).map_err(err_string)?;
+    if saved.plan_sha256 != plan_digest(args)?
+        || count == 0
+        || count >= usize::from(args.max_attempts)
+        || finished
+        || attempts.count() != count
+    {
+        return Err("stale or inconsistent checkpoint".into());
+    }
+    for (index, trial) in saved.attempts.into_iter().enumerate() {
+        if trial.script != queue[index]
+            || trial.record.attempt != format!("try-{}", index + 1)
+            || trial.record.verdict != "rejected"
+            || trial.record.proof_id_hex.is_some()
+        {
+            return Err("invalid rejected prefix".into());
+        }
+        let input = prepare(claim, candidate, &trial.script, &args.revision)?;
+        check_rejection(args, &trial, &input)?;
+        report.attempts.push(trial);
+        report.remaining -= 1;
+    }
+    // Reserve this continuation before any new verification, even after a crash.
+    persist(&args.store.join(format!("used-{digest}")), b"consumed\n")
+}
+
 fn search(
     args: &SearchArgs,
     claim: &Claim,
-    queue: [&'static str; 3],
+    queue: [String; 3],
     report: &mut SearchReport,
 ) -> Result<(), String> {
     let payload = serde_json::to_vec(&report.probes).map_err(err_string)?;
@@ -189,16 +346,17 @@ fn search(
     )
     .map_err(err_string)?;
     let trace = json!({"observation": observation, "evidence": evidence, "probes": report.probes});
-    persist(
-        &args.store.join("probes.json"),
-        &serde_json::to_vec(&trace).map_err(err_string)?,
-    )?;
+    let probes = serde_json::to_vec(&trace).map_err(err_string)?;
+    bind(args, "probes.json", &probes)?;
+    if let Some(receipt) = &args.resume {
+        restore(args, receipt, claim, &candidate, &queue, report)?;
+    }
 
-    for script in queue {
+    for script in queue.into_iter().skip(report.attempts.len()) {
         if report.remaining == 0 {
             break;
         }
-        let input = prepare(claim, &candidate, script, &args.revision)?;
+        let input = prepare(claim, &candidate, &script, &args.revision)?;
         let destination = Destination {
             store: args.store.clone(),
             attempt: format!("try-{}", report.attempts.len() + 1),
@@ -223,6 +381,10 @@ fn search(
         });
         if let Some(verdict) = next {
             report.verdict = verdict;
+            return Ok(());
+        }
+        if args.step && report.remaining > 0 {
+            pause(args, report)?;
             return Ok(());
         }
     }
@@ -252,10 +414,13 @@ pub(crate) fn execute(args: &SearchArgs) -> Result<CliReport, String> {
         "order": args.order, "queue": queue, "max_attempts": args.max_attempts,
         "timeout_ms": TIMEOUT_MS, "probe_count": 8, "imports": [], "allowed_axioms": []
     });
-    fs::create_dir(&args.store).map_err(err_string)?;
-    persist(&args.store.join("input.json"), &bytes)?;
-    persist(
-        &args.store.join("plan.json"),
+    if args.resume.is_none() {
+        fs::create_dir(&args.store).map_err(err_string)?;
+    }
+    bind(args, "input.json", &bytes)?;
+    bind(
+        args,
+        "plan.json",
         &serde_json::to_vec_pretty(&plan).map_err(err_string)?,
     )?;
     let mut report = SearchReport {
@@ -263,6 +428,7 @@ pub(crate) fn execute(args: &SearchArgs) -> Result<CliReport, String> {
         probes: vec![],
         attempts: vec![],
         remaining: args.max_attempts,
+        checkpoint_sha256: None,
         falsification: None,
     };
     for n in 0..8 {
@@ -287,11 +453,15 @@ pub(crate) fn execute(args: &SearchArgs) -> Result<CliReport, String> {
     }
     if report.verdict == "pending" {
         search(args, &claim, queue, &mut report)?;
+    } else if args.resume.is_some() {
+        return Err("cannot resume a terminal probe result".into());
     }
-    persist(
-        &args.store.join("result.json"),
-        &serde_json::to_vec_pretty(&report).map_err(err_string)?,
-    )?;
+    if report.verdict != "paused" {
+        persist(
+            &args.store.join("result.json"),
+            &serde_json::to_vec_pretty(&report).map_err(err_string)?,
+        )?;
+    }
     Ok(CliReport {
         command: "search-nat".into(),
         ok: matches!(report.verdict, "accepted" | "falsified"),
@@ -313,6 +483,37 @@ mod tests {
         }
         assert!(!allowed_lemma("  exact Nat.mul_two n"));
         assert!(!allowed_lemma("  exact (Nat.two_mul _).symm; sorry"));
+    }
+
+    #[test]
+    fn compose_only_distinct_reductions_to_the_same_variable() {
+        use NatAtom::{Const, Var};
+        use NatBinOp::{Add, Mul};
+        use NatExpr::Bin;
+
+        let sides = [
+            Bin(Add, Const(0), Var),
+            Bin(Add, Var, Const(0)),
+            Bin(Mul, Const(1), Var),
+            Bin(Mul, Var, Const(1)),
+        ];
+        for left in sides {
+            for right in sides {
+                let question = Question { left, right };
+                let scripts = Order::Compose.scripts(&question);
+                if left == right {
+                    assert_eq!(scripts, Order::Structural.scripts(&question));
+                } else {
+                    let line = format!("  {}", scripts[1]);
+                    assert!(line.starts_with("  exact Eq.trans "));
+                    assert!(allowed_lemma(&line));
+                    assert!(!allowed_lemma(&format!("{line}\n  sorry")));
+                    assert!(!allowed_lemma(&line.replace(" n)", " m)")));
+                }
+            }
+        }
+        assert_eq!(reduce(Bin(Mul, Const(2), Var)), None);
+        assert_eq!(reduce(Bin(Add, Const(0), Const(1))), None);
     }
 
     #[test]
