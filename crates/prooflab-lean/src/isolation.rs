@@ -19,6 +19,8 @@ use nix::fcntl::{FcntlArg, SealFlag, fcntl};
 #[cfg(target_os = "linux")]
 use nix::sys::memfd::{MFdFlags, memfd_create};
 
+use super::CgroupUsage;
+
 const BACKEND_VERSION: &str = "linux-setuid-bubblewrap-cgroup-v4";
 pub(crate) const CGROUP_LAUNCH_FAILURE_CODE: i32 = 125;
 
@@ -334,7 +336,7 @@ impl PreparedIsolationCommand {
         &mut self.command
     }
 
-    pub(crate) fn cleanup(&mut self) -> io::Result<()> {
+    pub(crate) fn cleanup(&mut self) -> io::Result<CgroupUsage> {
         self.cgroup.cleanup()
     }
 }
@@ -414,9 +416,9 @@ impl CgroupGuard {
         &self.path
     }
 
-    fn cleanup(&mut self) -> io::Result<()> {
+    fn cleanup(&mut self) -> io::Result<CgroupUsage> {
         if self.cleaned {
-            return Ok(());
+            return Ok(CgroupUsage::default());
         }
         let initial_events = fs::read_to_string(self.path.join("cgroup.events"))?;
         if initial_events.lines().any(|line| line == "populated 1")
@@ -438,9 +440,41 @@ impl CgroupGuard {
             }
             thread::sleep(Duration::from_millis(10));
         }
+        // One fresh group per invocation. Sample after descendants have left.
+        let usage = read_usage(&self.path);
         fs::remove_dir(&self.path)?;
         self.cleaned = true;
-        Ok(())
+        Ok(usage)
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn counter(text: &str) -> Option<u64> {
+    let value = text.trim();
+    if !value.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    value.parse().ok()
+}
+
+#[cfg(target_os = "linux")]
+fn cpu_usage(stat: &str) -> Option<u64> {
+    let mut rows = stat.lines().filter_map(|line| {
+        let mut fields = line.split_ascii_whitespace();
+        (fields.next() == Some("usage_usec")).then_some(fields)
+    });
+    let mut row = rows.next()?;
+    let value = counter(row.next()?)?;
+    (row.next().is_none() && rows.next().is_none()).then_some(value)
+}
+
+#[cfg(target_os = "linux")]
+fn read_usage(path: &Path) -> CgroupUsage {
+    let cpu = fs::read_to_string(path.join("cpu.stat")).ok();
+    let peak = fs::read_to_string(path.join("memory.peak")).ok();
+    CgroupUsage {
+        cpu_usec: cpu.as_deref().and_then(cpu_usage),
+        memory_peak_bytes: peak.as_deref().and_then(counter),
     }
 }
 
@@ -468,8 +502,8 @@ impl CgroupGuard {
         Path::new("")
     }
 
-    fn cleanup(&mut self) -> io::Result<()> {
-        Ok(())
+    fn cleanup(&mut self) -> io::Result<CgroupUsage> {
+        Ok(CgroupUsage::default())
     }
 }
 
@@ -752,6 +786,22 @@ fn canonical_directory(path: &Path, label: &str) -> io::Result<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn aggregate_counters_are_exact_and_missing_is_distinct_from_zero() {
+        let stat = "user_usec 13\nusage_usec 42\nsystem_usec 29";
+        assert_eq!(cpu_usage(stat), Some(42));
+        assert_eq!(cpu_usage("usage_usec 0"), Some(0));
+        assert_eq!(cpu_usage("user_usec 13\nsystem_usec 29"), None);
+        assert_eq!(cpu_usage("usage_usec 1\nusage_usec 2"), None);
+        assert_eq!(cpu_usage("usage_usec 1 2"), None);
+        assert_eq!(cpu_usage("usage_usec"), None);
+        assert_eq!(counter("8589934592\n"), Some(8_589_934_592));
+        for invalid in ["", "max", "-1", "+1", "3 4", "18446744073709551616"] {
+            assert_eq!(counter(invalid), None);
+        }
+    }
 
     fn contract_cgroup() -> CgroupV2Policy {
         let root =

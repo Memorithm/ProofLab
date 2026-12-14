@@ -103,3 +103,26 @@ une inspection manuelle. Aucune récupération automatique de ce cas.
 
 Le [protocole](../experiments/PL-3.4/COMPOSITION.md) précise les contrôles
 et le rejeu indépendant du second essai.
+
+## Mesures par essai
+
+Chaque vérification isolée renseigne deux champs facultatifs dans le journal
+et le rapport de tentative. `cpu_usec` mesure le temps CPU cumulé du groupe
+de processus en microsecondes. `memory_peak_bytes` donne le pic de mémoire
+comptabilisée par ce groupe en octets, cache compris. Le lanceur isolé,
+Lake et Lean sont inclus à partir de l'entrée dans le groupe. Le calcul des
+sondes et le superviseur externe en sont exclus. `wall_ms` conserve sa propre
+mesure de durée écoulée.
+
+Après la sortie des descendants et avant suppression du groupe, ProofLab lit
+`cpu.stat` et `memory.peak` indépendamment. Un compteur indisponible ou
+invalide reste absent. La CI exige les deux sur les cas mesurés. Ces valeurs
+sont liées au reçu de la tentative et conservées lors d'une reprise. Elles
+ne déterminent ni la validité ni l'identité de la preuve. Un rejeu produit
+ses propres mesures.
+
+Dans l'archive Lean, `search/resources.jsonl` contient une ligne par recherche
+du [contrôle de ressources](../experiments/PL-3.4/RESOURCES.md). Le temps CPU
+est la somme des essais, le pic est leur maximum. Sans lancement, ce total
+est nul et le pic vaut `null`. Ne pas additionner des pics mémoire ni tirer
+de classement de ces exemples de développement.

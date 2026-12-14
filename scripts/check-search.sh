@@ -172,3 +172,28 @@ jq -e --slurpfile first "$out/step-1.json" --slurpfile second "$out/step-2.json"
   "$out/chain/result.json"
 test ! -e "$out/chain/attempts/try-4"
 printf 'PL-3.4 chained resume: paused, paused, exhausted\n'
+
+# Report actual isolated work. A probe-only result has no measured peak.
+for name in {addition,definition,square,double}-{rfl-first,comm-first,structural} continuous resumed counter chain; do
+  store="$out/$name"
+  result="$store/result.json"
+  count=$(jq -er '.attempts | length' "$result")
+  for ((i=0; i<count; i++)); do
+    journal="$store/attempts/try-$((i+1))/record.json"
+    jq -e --argjson i "$i" --slurpfile saved "$journal" '
+      def positive: type == "number" and . > 0 and . == floor;
+      .attempts[$i].record |
+        (.cpu_usec | positive) and (.memory_peak_bytes | positive)
+        and .cpu_usec == $saved[0].cpu_usec
+        and .memory_peak_bytes == $saved[0].memory_peak_bytes
+    ' "$result" >/dev/null
+  done
+  jq -ec --arg name "$name" '{
+    search: $name, verdict, calls: (.attempts | length),
+    cpu_usec: ([.attempts[].record.cpu_usec] | add // 0),
+    memory_peak_bytes: ([.attempts[].record.memory_peak_bytes] | max)
+  }' "$result" | tee -a "$out/resources.jsonl"
+done
+jq -es 'length == 16 and ([.[].calls] | add) == 23
+  and all(.[] | select(.verdict == "falsified");
+    .calls == 0 and .cpu_usec == 0 and .memory_peak_bytes == null)' "$out/resources.jsonl"

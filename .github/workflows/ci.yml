@@ -284,6 +284,8 @@ jobs:
           jq -e '.ok and .verification.verdict == "accepted" and .verification.proof_id_hex != null' \
             "$RUNNER_TEMP/compose-replay.json"
           jq -e --arg digest "$COMPOSE_RECEIPT" '.parent_receipt == $digest
+            and (.cpu_usec | type == "number" and . > 0)
+            and (.memory_peak_bytes | type == "number" and . > 0)
             and .observed_axioms == [] and .input.theorem == "pl34Goal"
             and .input.claim.body.statement == "0 + n = 1 * n"
             and .input.source == "theorem pl34Goal (n : Nat) : 0 + n = 1 * n := by\n  exact Eq.trans (Nat.zero_add n) (Nat.one_mul n).symm\n"' \

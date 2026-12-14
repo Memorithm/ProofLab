@@ -123,9 +123,18 @@ pub enum ProcessTermination {
     Signaled { signal: Option<i32> },
 }
 
+/// Observations from a single isolated process tree, outside proof identity.
+/// A missing counter is unavailable, including for non-isolated execution.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct CgroupUsage {
+    pub cpu_usec: Option<u64>,
+    pub memory_peak_bytes: Option<u64>,
+}
+
 /// Raw normalized result returned by the Lean process boundary.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LeanProcessResult {
+    pub usage: CgroupUsage,
     pub accepted: bool,
     pub exit_code: Option<i32>,
     pub termination: ProcessTermination,
@@ -651,8 +660,11 @@ impl LeanKernel {
         let result = self.run_command(prepared.command_mut());
         let cleanup = prepared.cleanup();
         match (result, cleanup) {
-            (Ok(result), Ok(())) => Ok(result),
-            (Err(error), Ok(())) => Err(error),
+            (Ok(mut result), Ok(usage)) => {
+                result.usage = usage;
+                Ok(result)
+            }
+            (Err(error), Ok(_)) => Err(error),
             (Ok(_), Err(cleanup_error)) => Err(cleanup_error),
             (Err(error), Err(cleanup_error)) => Err(io::Error::new(
                 error.kind(),
@@ -665,6 +677,7 @@ impl LeanKernel {
         let output = process_guard::run_command(command, self.limits)?;
 
         Ok(LeanProcessResult {
+            usage: CgroupUsage::default(),
             accepted: output.status.success() && output.termination == ProcessTermination::Exited,
             exit_code: output.status.code(),
             termination: output.termination,
@@ -1390,6 +1403,7 @@ mod tests {
         stderr: &str,
     ) -> LeanProcessResult {
         LeanProcessResult {
+            usage: super::CgroupUsage::default(),
             accepted,
             exit_code,
             termination,
