@@ -8,10 +8,11 @@ use super::{reduce, render};
 
 const LIMIT: usize = 4;
 
-struct Edge {
-    from: NatExpr,
-    to: NatExpr,
-    term: String,
+#[derive(serde::Serialize)]
+pub(super) struct Edge {
+    pub(super) from: NatExpr,
+    pub(super) to: NatExpr,
+    pub(super) term: String,
 }
 
 fn graph() -> Vec<Edge> {
@@ -48,7 +49,7 @@ fn graph() -> Vec<Edge> {
     edges
 }
 
-fn path(edges: &[Edge], left: NatExpr, right: NatExpr) -> Option<String> {
+pub(super) fn path(edges: &[Edge], left: NatExpr, right: NatExpr) -> Option<String> {
     let mut seen = HashSet::from([left]);
     let mut queue = VecDeque::from([(left, String::new(), 0)]);
     while let Some((node, proof, depth)) = queue.pop_front() {
@@ -131,12 +132,12 @@ mod tests {
             for &right in &nodes {
                 let question = Question { left, right };
                 let Some(term) = script(left, right) else {
-                    let fallback = Order::Compose.scripts(&question);
-                    assert_eq!(Order::Chain.scripts(&question), fallback);
+                    let fallback = Order::Compose.fallback(&question);
+                    assert_eq!(Order::Chain.fallback(&question), fallback);
                     continue;
                 };
                 assert_ne!(left, right);
-                assert_eq!(Order::Chain.scripts(&question)[0], term);
+                assert_eq!(Order::Chain.fallback(&question)[0], term);
                 let statement = format!("{} = {}", render(left), render(right));
                 assert!(matches(&statement, &format!("  {term}")));
                 lengths[term.matches("Eq.trans").count()] += 1;

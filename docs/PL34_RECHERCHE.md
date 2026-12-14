@@ -203,3 +203,33 @@ target/debug/prooflab search-nat --input chain6.json --store chain6-run \
 Le contrôle séparé archive les reçus de la sélection directe et des chaînes.
 Le cas 11 de DEV12 a guidé le développement. Il ne peut donc pas servir
 à établir une capacité de généralisation de ce nouvel ordre.
+
+## Graphe produit depuis l'énoncé
+
+Avec `--order dynamic`, les deux membres de la question initialisent le
+graphe. Le moteur instancie les lemmes de commutativité sur les opérations
+binaires et applique les règles des éléments neutres et du zéro absorbant.
+Il transporte aussi les égalités dans le membre droit de `a + (…)` ou
+`a * (…)` grâce à `congrArg`. Le parcours s'arrête quand aucun nouveau
+sommet n'est atteint. Il n'invente aucune constante intermédiaire libre.
+
+Les limites sont 32 sommets, 64 arêtes et quatre arêtes par chemin. Le
+dépassement d'une limite de construction arrête la préparation. Sans
+chemin admissible, la file de `chain` reste disponible. Sinon le chemin
+est proposé en premier. Les nœuds, les arêtes et les termes figurent dans
+`plan.json` et sont recalculés à la reprise. Avant le rejeu, le validateur
+reconstruit le terme proposé à partir de la seule égalité canonique.
+Lean reste responsable de la preuve.
+
+Pour reproduire le [contrôle apparié](../experiments/PL-3.4/DYNAMIC.md)
+sur un poste isolé préparé comme la CI, partir d'un dossier de journaux
+neuf à la racine du dépôt.
+
+```bash
+cargo +1.98.1 build --locked -p prooflab-cli --bin prooflab
+bash scripts/check-dynamic.sh
+jq . "$PROOFLAB_LOG_DIR/dynamic/report.json"
+```
+
+La comparaison concerne des cas publics choisis pour tester ces règles.
+Elle ne mesure pas un taux de découverte sur des énoncés réservés.
