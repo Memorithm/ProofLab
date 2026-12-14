@@ -418,3 +418,19 @@ jobs:
             sudo rmdir "$PROOFLAB_CGROUP_ROOT/manager"
             sudo rmdir "$PROOFLAB_CGROUP_ROOT"
           fi
+
+  gpu-probes:
+    name: GPU01 dependency resolution
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install 1.98.1 --profile minimal
+      - run: cargo +1.98.1 generate-lockfile --manifest-path experiments/PL-3.4/gpu/Cargo.toml
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: gpu01-lock
+          path: experiments/PL-3.4/gpu/Cargo.lock
+          if-no-files-found: error
