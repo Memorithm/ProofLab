@@ -69,3 +69,37 @@ Le [protocole complémentaire](../experiments/PL-3.4/STRUCTURAL.md) compare
 trois stratégies sur quatre énoncés. La nouvelle stratégie change les
 lemmes proposés. La comparaison porte donc sur la couverture à budget égal.
 La CI rejoue l'addition et le double sur une VM neuve avec des reçus distincts.
+
+## Composition et reprise par étapes
+
+L'ordre `compose` cherche un intermédiaire commun `n` pour deux réductions
+distinctes parmi `0 + n`, `n + 0`, `1 * n`, `n * 1`. Il essaie `rfl`,
+puis une transitivité en inversant le second lemme, puis la commutativité
+de l'addition. Ailleurs il reprend l'ordre structurel. Seules les douze
+transitivités dirigées de cette grammaire sont ajoutées au profil.
+
+Sur le poste de vérification isolé, définir `PROOFLAB_TEST_REVISION` comme
+dans la CI puis utiliser un répertoire neuf en écriture exclusive.
+
+```bash
+printf '%s\n' '{"left":{"Bin":["Add",{"Const":0},"Var"]},"right":{"Bin":["Mul",{"Const":1},"Var"]}}' > bridge.json
+cmd=(target/debug/prooflab search-nat --input bridge.json --store bridge-run
+     --order compose --max-attempts 2 --revision "${PROOFLAB_TEST_REVISION:?}")
+rc=0
+"${cmd[@]}" --step > pause.json || rc=$?
+test "$rc" = 1
+digest=$(jq -er '.search | select(.verdict == "paused") | .checkpoint_sha256' pause.json)
+"${cmd[@]}" --resume "$digest"
+```
+
+Conserver ce reçu hors du magasin. Une pause est un résultat intermédiaire
+(code 1, aucun `result.json`). Elle survient uniquement après un rejet
+enregistré avec du budget disponible. Répéter `--step` lors de la reprise
+pour s'arrêter au rejet suivant. Le reçu engage le plan, les essais et leurs
+durées. La reprise recalcule les sondes, les scripts, les tâches, les versions
+et le solde. Une tentative supplémentaire ou un reçu déjà consommé bloque
+la reprise. Une panne en cours de vérification ou après réservation exige
+une inspection manuelle. Aucune récupération automatique de ce cas.
+
+Le [protocole](../experiments/PL-3.4/COMPOSITION.md) précise les contrôles
+et le rejeu indépendant du second essai.

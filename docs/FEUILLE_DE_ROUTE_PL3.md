@@ -121,7 +121,7 @@ Archives de cette révision · [pl3-rust 16688100036](https://github.com/Memorit
 
 **Dépendances** · A et PL-3.3. Le corpus PL-3.2 sert à la comparaison.
 
-Premier [contrôle de recherche bornée sur les naturels](PL34_RECHERCHE.md). Le [protocole public](../experiments/PL-3.4/README.md) fixe deux ordres, quatre énoncés, les critères et les budgets. Une [troisième stratégie](../experiments/PL-3.4/STRUCTURAL.md) oriente les lemmes selon les opérations et ajoute un rejeu du double à budget inchangé. La reprise après interruption, les mesures CPU et mémoire et la comparaison sur corpus séparé restent ouvertes.
+Premier [contrôle de recherche bornée sur les naturels](PL34_RECHERCHE.md). Le [protocole public](../experiments/PL-3.4/README.md) fixe deux ordres, quatre énoncés, les critères et les budgets. Une [troisième stratégie](../experiments/PL-3.4/STRUCTURAL.md) oriente les lemmes selon les opérations et ajoute un rejeu du double à budget inchangé. Un [contrôle de composition](../experiments/PL-3.4/COMPOSITION.md) traite la reprise entre rejets enregistrés. La récupération en plein essai, les mesures CPU et mémoire et la comparaison sur corpus séparé restent ouvertes.
 
 - [ ] Construire d'abord une référence déterministe avec un ordre fixé de tactiques Lean. Comparer ensuite les stratégies candidates avec les mêmes énoncés, imports et budgets. Les générateurs proposent des scripts, le noyau statue.
 - [ ] Évaluer à part la production de conjectures et leur traduction en Lean. Sur un jeu d'observations de développement, tracer chaque proposition jusqu'à sa source. Mesurer combien de traductions préservent les hypothèses et la conclusion après relecture. Écarter toute traduction non conforme avant la recherche de preuve.

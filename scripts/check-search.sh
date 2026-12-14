@@ -97,3 +97,78 @@ double=$(jq -er '.attempts[0].record.receipt_sha256' "$out/double-structural/res
 if [[ -n "${GITHUB_OUTPUT:-}" ]]; then
   echo "double_receipt=$double" >> "$GITHUB_OUTPUT"
 fi
+
+# Separate public composition control. Each call starts a fresh process.
+printf '%s\n' '{"left":{"Bin":["Add",{"Const":0},"Var"]},"right":{"Bin":["Mul",{"Const":1},"Var"]}}' > "$out/bridge.json"
+jq '.right.Bin[1].Const = 2' "$out/bridge.json" > "$out/false-bridge.json"
+bridge() {
+  local name=$1 input=$2 budget=$3
+  shift 3
+  target/debug/prooflab search-nat --input "$out/$input.json" --store "$out/$name" \
+    --order compose --max-attempts "$budget" --revision "$PROOFLAB_TEST_REVISION" "$@"
+}
+bridge counter false-bridge 2 > "$out/counter.json"
+jq -e '.search.verdict == "falsified" and .search.falsification[1].n == 1' "$out/counter.json"
+test ! -e "$out/counter/attempts"
+bridge continuous bridge 2 > "$out/continuous.json"
+rc=0
+bridge resumed bridge 2 --step > "$out/paused.json" || rc=$?
+test "$rc" = 1
+store="$out/resumed"
+test ! -e "$store/result.json"
+jq -e '(.ok|not) and .search.verdict == "paused" and .search.remaining == 1
+  and .search.attempts[0].record.verdict == "rejected"' "$out/paused.json"
+digest=$(jq -er '.search.checkpoint_sha256' "$out/paused.json")
+[[ "$digest" =~ ^[0-9a-f]{64}$ ]]
+refuse() {
+  if bridge resumed "$@" > "$out/refusal.json" 2>&1; then exit 1; fi
+  test ! -e "$store/attempts/try-2"
+  test ! -e "$store/used-$digest"
+  test ! -e "$store/result.json"
+}
+refuse bridge 3 --resume "$digest"
+refuse false-bridge 2 --resume "$digest"
+refuse bridge 2 --resume "$(printf '%064d' 0)"
+for file in "$store/pause-$digest.json" "$store/attempts/try-1/record.json" "$store/probes.json"; do
+  cp "$file" "$file.bak"
+  printf ' ' >> "$file"
+  refuse bridge 2 --resume "$digest"
+  mv "$file.bak" "$file"
+done
+bridge resumed bridge 2 --resume "$digest" > "$out/resumed.json"
+if bridge resumed bridge 2 --resume "$digest" > "$out/reuse.json" 2>&1; then exit 1; fi
+test ! -e "$store/attempts/try-3"
+jq -e --slurpfile prior "$out/paused.json" --slurpfile full "$out/continuous.json" '
+  def trace: [.attempts[] | [.script, .record.verdict]];
+  .verdict == "accepted" and .remaining == 0 and .attempts[0] == $prior[0].search.attempts[0]
+  and trace == ($full[0].search | trace) and trace == [
+    ["rfl","rejected"],["exact Eq.trans (Nat.zero_add n) (Nat.one_mul n).symm","accepted"]]
+  and .attempts[1].record.proof_id_hex != null' "$store/result.json"
+compose=$(jq -er '.attempts[1].record.receipt_sha256' "$store/result.json")
+[[ "$compose" =~ ^[0-9a-f]{64}$ ]]
+printf 'PL-3.4 composition: continuous = resumed, rejected then accepted, 0 remaining\n'
+if [[ -n "${GITHUB_OUTPUT:-}" ]]; then
+  echo "compose_receipt=$compose" >> "$GITHUB_OUTPUT"
+fi
+
+# A second pause must retain both previous rejections and end at the cap.
+more=()
+for index in 1 2 3; do
+  rc=0
+  target/debug/prooflab search-nat --input "$out/double.json" --store "$out/chain" \
+    --revision "$PROOFLAB_TEST_REVISION" --order rfl-first --step "${more[@]}" \
+    > "$out/step-$index.json" || rc=$?
+  test "$rc" = 1
+  jq -e --argjson n "$index" '.search | (.attempts|length) == $n and .remaining == 3-$n
+    and all(.attempts[]; .record.verdict == "rejected")' "$out/step-$index.json"
+  if [[ "$index" != 3 ]]; then
+    next=$(jq -er '.search | select(.verdict == "paused") | .checkpoint_sha256' "$out/step-$index.json")
+    more=(--resume "$next")
+  fi
+done
+jq -e --slurpfile first "$out/step-1.json" --slurpfile second "$out/step-2.json" '
+  .verdict == "exhausted" and .remaining == 0 and .checkpoint_sha256 == null
+  and .attempts[:1] == $first[0].search.attempts and .attempts[:2] == $second[0].search.attempts' \
+  "$out/chain/result.json"
+test ! -e "$out/chain/attempts/try-4"
+printf 'PL-3.4 chained resume: paused, paused, exhausted\n'
