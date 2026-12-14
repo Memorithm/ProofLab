@@ -101,6 +101,7 @@ jobs:
     name: Lean
     outputs:
       receipt: ${{ steps.pin.outputs.receipt }}
+      dev12: ${{ steps.dev12.outputs.replay }}
       double_receipt: ${{ steps.search.outputs.double_receipt }}
       compose_receipt: ${{ steps.search.outputs.compose_receipt }}
       search_receipt: ${{ steps.search.outputs.search_receipt }}
@@ -184,6 +185,26 @@ jobs:
           export PROOFLAB_LAKE_BINARY="$(elan which lake)"
           export PROOFLAB_LEAN_RUNTIME_ROOT="$(dirname "$(dirname "$PROOFLAB_LAKE_BINARY")")"
           exec bash scripts/check-search.sh
+      - name: Run the frozen public DEV12 matrix
+        id: dev12
+        run: |
+          set -euo pipefail
+          printf '%s\n' "$$" | sudo tee "$PROOFLAB_CGROUP_ROOT/manager/cgroup.procs" >/dev/null
+          export PROOFLAB_LAKE_BINARY="$(elan which lake)"
+          export PROOFLAB_LEAN_RUNTIME_ROOT="$(dirname "$(dirname "$PROOFLAB_LAKE_BINARY")")"
+          cargo +1.98.1 test --locked -p prooflab-cli --test dev12 -- --include-ignored --nocapture
+          result="$PROOFLAB_LOG_DIR/dev12/q7-compose/result.json"
+          replay=$(jq -er 'if .verdict == "accepted" then
+            .attempts[-1].record | .attempt + ":" + .receipt_sha256 else "unresolved" end' "$result")
+          [[ "$replay" == unresolved || "$replay" =~ ^try-[123]:[0-9a-f]{64}$ ]]
+          echo "replay=$replay" >> "$GITHUB_OUTPUT"
+      - name: Preserve incomplete DEV12 evidence
+        if: failure() && steps.dev12.outcome == 'failure'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: dev12-diagnostics-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/pl3/dev12/
+          if-no-files-found: warn
       - name: Bind the pilot receipt outside the archive
         id: pin
         run: |
@@ -250,6 +271,7 @@ jobs:
       - name: Replay addition, doubling and resumed composition from separate receipts
         env:
           DOUBLE_RECEIPT: ${{ needs.lean.outputs.double_receipt }}
+          DEV12: ${{ needs.lean.outputs.dev12 }}
           COMPOSE_RECEIPT: ${{ needs.lean.outputs.compose_receipt }}
           SEARCH_RECEIPT: ${{ needs.lean.outputs.search_receipt }}
         run: |
@@ -290,6 +312,20 @@ jobs:
             and .input.claim.body.statement == "0 + n = 1 * n"
             and .input.source == "theorem pl34Goal (n : Nat) : 0 + n = 1 * n := by\n  exact Eq.trans (Nat.zero_add n) (Nat.one_mul n).symm\n"' \
             "$store/attempts/fresh/record.json"
+          store="$RUNNER_TEMP/producer/dev12/q7-compose"
+          if [[ "$DEV12" == unresolved ]]; then
+            jq -e '.verdict != "accepted"' "$store/result.json"
+          else
+            [[ "$DEV12" =~ ^(try-[123]):([0-9a-f]{64})$ ]]
+            attempt=${BASH_REMATCH[1]}
+            digest=${BASH_REMATCH[2]}
+            target/debug/prooflab replay-obligation --store "$store" --from "$attempt" \
+              --receipt "$digest" --attempt fresh > "$store/replay.json"
+            jq -e '.ok and .verification.proof_id_hex != null' "$store/replay.json"
+            jq -e --arg digest "$digest" '.parent_receipt == $digest and .observed_axioms == []
+              and .verdict == "accepted" and .input.theorem == "pl34Goal"
+              and .input.claim.body.statement == "0 + n = n * 1"' "$store/attempts/fresh/record.json"
+          fi
       - name: Retain the complete cross-VM replay
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
@@ -298,6 +334,7 @@ jobs:
             ${{ runner.temp }}/producer/fep/
             ${{ runner.temp }}/fep-replay.json
             ${{ runner.temp }}/producer/search/
+            ${{ runner.temp }}/producer/dev12/
             ${{ runner.temp }}/search-replay.json
             ${{ runner.temp }}/double-replay.json
             ${{ runner.temp }}/compose-replay.json
