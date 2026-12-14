@@ -40,7 +40,12 @@ fn distinct_questions_and_balanced_positions() {
     let mut positions = BTreeMap::new();
     let controls = include_str!("../../../experiments/PL-3.4/questions.json");
     let public: Value = serde_json::from_str(controls).unwrap();
-    for q in public.as_object().unwrap().values().chain(questions().iter()) {
+    for q in public
+        .as_object()
+        .unwrap()
+        .values()
+        .chain(questions().iter())
+    {
         assert_eq!(q.as_object().unwrap().len(), 2);
         let mut sides = [q["left"].to_string(), q["right"].to_string()];
         sides.sort();
