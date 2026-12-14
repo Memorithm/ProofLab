@@ -77,7 +77,7 @@ pub enum NatBinOp {
     Mul,
 }
 
-/// Restricted Nat expressions (atoms, binary ops of atoms, or successor of an atom).
+/// Restricted Nat expressions with at most two binary operations.
 ///
 /// Richer syntax belongs in a later counterexample crate. This subset is enough
 /// for intentionally false Nat equalities with known finite witnesses.
@@ -86,6 +86,8 @@ pub enum NatExpr {
     Atom(NatAtom),
     Bin(NatBinOp, NatAtom, NatAtom),
     Succ(NatAtom),
+    /// A single right-nested expression, a op (b op c).
+    Nested(NatBinOp, NatAtom, NatBinOp, NatAtom, NatAtom),
 }
 
 impl NatAtom {
@@ -116,6 +118,10 @@ impl NatExpr {
                 }
             }
             Self::Succ(atom) => atom.eval(n)?.checked_add(1).ok_or(FalsifyError::Overflow),
+            Self::Nested(outer, a, inner, b, c) => {
+                let value = Self::Bin(inner, b, c).eval(n)?;
+                Self::Bin(outer, a, NatAtom::Const(value)).eval(n)
+            }
         }
     }
 }
@@ -233,6 +239,15 @@ impl Canonical for NatExpr {
                 });
                 encoder.value(left);
                 encoder.value(right);
+            }
+            Self::Nested(outer, a, inner, b, c) => {
+                encoder.str("nested-right");
+                encoder.str(match outer {
+                    NatBinOp::Add => "add",
+                    NatBinOp::Mul => "mul",
+                });
+                encoder.value(a);
+                encoder.value(&Self::Bin(*inner, *b, *c));
             }
             Self::Succ(atom) => {
                 encoder.str("succ");
@@ -484,6 +499,23 @@ mod tests {
             assumptions: vec![],
             parents: vec![],
         })
+    }
+
+    #[test]
+    fn nested_expressions_check_both_operations() {
+        use NatAtom::{Const, Var};
+        use NatBinOp::{Add, Mul};
+        use NatExpr::Nested;
+
+        let value = Nested(Mul, Const(3), Add, Var, Const(2));
+        assert_eq!(value.eval(Some(4)), Ok(18));
+        assert_eq!(value.eval(None), Err(FalsifyError::UnboundVariable));
+        let max = Const(u64::MAX);
+        let inner = Nested(Mul, Const(0), Add, max, Const(1));
+        let outer = Nested(Add, max, Mul, Var, Var);
+        assert_eq!(inner.eval(None), Err(FalsifyError::Overflow));
+        assert_eq!(outer.eval(Some(1)), Err(FalsifyError::Overflow));
+        assert_eq!(outer.eval(Some(0)), Ok(u64::MAX));
     }
 
     #[test]

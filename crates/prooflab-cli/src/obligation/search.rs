@@ -1,4 +1,5 @@
 //! PL-3.4. One typed Nat equality, no user-supplied Lean or reference proofs.
+mod chain;
 mod recovery;
 
 use std::fs;
@@ -34,11 +35,24 @@ enum Order {
     CommFirst,
     Structural,
     Compose,
+    Chain,
 }
 
 impl Order {
     fn scripts(self, question: &Question) -> [String; 3] {
         match self {
+            Self::Chain => {
+                let mut queue = Self::Compose.scripts(question);
+                if let Some(script) = chain::script(question.left, question.right) {
+                    if let Some(index) = queue.iter().position(|item| item == &script) {
+                        queue.swap(0, index);
+                    } else {
+                        queue.rotate_right(1);
+                        queue[0] = script;
+                    }
+                }
+                return queue;
+            }
             Self::Compose => {
                 if let (Some(left), Some(right)) = (reduce(question.left), reduce(question.right))
                     && left != right
@@ -88,7 +102,11 @@ fn compose(left: &str, right: &str) -> String {
 }
 
 // The declaration validator also runs when a stored proof is replayed.
-pub(super) fn allowed_lemma(line: &str) -> bool {
+pub(super) fn admitted(statement: &str, line: &str) -> bool {
+    allowed_lemma(line) || chain::matches(statement, line)
+}
+
+fn allowed_lemma(line: &str) -> bool {
     let Some(script) = line.strip_prefix("  ") else {
         return false;
     };
@@ -145,16 +163,21 @@ fn atom(value: NatAtom) -> String {
     }
 }
 
+fn sign(op: NatBinOp) -> &'static str {
+    match op {
+        NatBinOp::Add => "+",
+        NatBinOp::Mul => "*",
+    }
+}
+
 fn render(expr: NatExpr) -> String {
     match expr {
         NatExpr::Atom(x) => atom(x),
         NatExpr::Succ(x) => format!("Nat.succ {}", atom(x)),
-        NatExpr::Bin(op, a, b) => {
-            let sign = match op {
-                NatBinOp::Add => "+",
-                NatBinOp::Mul => "*",
-            };
-            format!("{} {sign} {}", atom(a), atom(b))
+        NatExpr::Bin(op, a, b) => format!("{} {} {}", atom(a), sign(op), atom(b)),
+        NatExpr::Nested(outer, a, inner, b, c) => {
+            let rhs = render(NatExpr::Bin(inner, b, c));
+            format!("{} {} ({rhs})", atom(a), sign(outer))
         }
     }
 }

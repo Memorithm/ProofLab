@@ -1,0 +1,11 @@
+{"left":{"Bin":["Mul",{"Const":1},"Var"]},"right":{"Atom":"Var"}}
+{"left":{"Atom":"Var"},"right":{"Bin":["Mul",{"Const":1},"Var"]}}
+{"left":{"Bin":["Mul",{"Const":0},"Var"]},"right":{"Atom":{"Const":0}}}
+{"left":{"Bin":["Mul",{"Const":1},"Var"]},"right":{"Bin":["Add","Var",{"Const":0}]}}
+{"left":{"Nested":["Add",{"Const":0},"Mul",{"Const":1},"Var"]},"right":{"Bin":["Add","Var",{"Const":0}]}}
+{"left":{"Nested":["Add",{"Const":0},"Mul",{"Const":1},"Var"]},"right":{"Nested":["Mul",{"Const":1},"Add",{"Const":0},"Var"]}}
+{"left":{"Nested":["Mul",{"Const":1},"Add",{"Const":0},"Var"]},"right":{"Nested":["Add",{"Const":0},"Mul",{"Const":1},"Var"]}}
+{"left":{"Nested":["Add",{"Const":0},"Mul",{"Const":1},"Var"]},"right":{"Bin":["Mul",{"Const":1},"Var"]}}
+{"left":{"Nested":["Add",{"Const":0},"Mul",{"Const":2},"Var"]},"right":{"Bin":["Add","Var",{"Const":0}]}}
+{"left":{"Nested":["Mul",{"Const":0},"Add",{"Const":18446744073709551615},{"Const":1}]},"right":{"Nested":["Mul",{"Const":0},"Add",{"Const":18446744073709551615},{"Const":1}]}}
+{"left":{"Nested":["Add",{"Const":18446744073709551615},"Mul","Var","Var"]},"right":{"Nested":["Add",{"Const":18446744073709551615},"Mul","Var","Var"]}}
