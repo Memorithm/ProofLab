@@ -418,3 +418,44 @@ jobs:
             sudo rmdir "$PROOFLAB_CGROUP_ROOT/manager"
             sudo rmdir "$PROOFLAB_CGROUP_ROOT"
           fi
+
+  gpu-probes:
+    name: GPU01 software Vulkan parity
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: experiments/PL-3.4/gpu
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install 1.89.0 --profile minimal --component rustfmt --component clippy
+      - name: Install software Vulkan
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers libvulkan1
+      - name: Build and verify the isolated Rust harness
+        run: |
+          cargo +1.89.0 test --locked
+          cargo +1.89.0 clippy --locked --all-targets -- -D warnings
+      - name: Exercise WGSL on the CPU adapter only
+        run: |
+          set -euo pipefail
+          export XDG_RUNTIME_DIR="$RUNNER_TEMP"
+          cargo +1.89.0 run --locked -- --software | tee "$RUNNER_TEMP/gpu01.jsonl"
+          cargo +1.89.0 run --locked -- --software ../dynamic.jsonl | tee "$RUNNER_TEMP/input.jsonl"
+          jq -se '.[0].device == "Cpu" and .[0].backend == "Vulkan"
+            and [.[1:5][].rows] == [31,4096,65536,262144]
+            and all(.[1:5][]; .mismatches == 0 and (.roundtrip_ns|length) == 5)
+            and .[1].overflow == 2 and .[1].fallback > 0
+            and .[-1].status == "GPU01_PARITY_OK"' "$RUNNER_TEMP/gpu01.jsonl"
+          jq -se '.[2].cpu_checked_codes == [8,8,8,8,8,8,8,8,8,8,0,1]' "$RUNNER_TEMP/input.jsonl"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: gpu01-software-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/gpu01.jsonl
+            ${{ runner.temp }}/input.jsonl
+          if-no-files-found: error
+      - run: cargo +1.89.0 fmt --all -- --check

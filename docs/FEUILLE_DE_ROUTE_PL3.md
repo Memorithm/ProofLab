@@ -130,6 +130,13 @@ Premier [contrôle de recherche bornée sur les naturels](PL34_RECHERCHE.md). Le
 
 **Validation C avec B et PL-3.2.** À partir d'un énoncé de contrôle sans sa preuve, obtenir au moins un script accepté puis le rejouer à neuf. Produire un rapport comparatif incluant les échecs. Une stratégie sans avantage mesuré conserve son statut expérimental.
 
+### GPU01 · Sondes parallèles hors noyau
+
+Le [banc Rust et WGSL](../experiments/PL-3.4/gpu/README.md) évalue les
+égalités Nat par lots. La CI logicielle sert à la parité, le passage physique
+relève de RemoteOps. Les candidats sont contrôlés par Rust. Aucune décision
+de preuve n'est déléguée au GPU.
+
 ## PL-3.5 — Qualifier FEP sur deux problèmes distincts
 
 **Dépendances** · A et le premier moteur PL-3.3. Le volet graphes vient après le pilote.
