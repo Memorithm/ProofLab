@@ -2,7 +2,7 @@
 mod device;
 
 use device::Prober;
-use prooflab_core::NatAtom::{self, Const, Var};
+use prooflab_core::NatAtom::{Const, Var};
 use prooflab_core::NatBinOp::{self, Add, Mul};
 use prooflab_core::NatExpr::{self, Atom, Bin, Nested, Succ};
 use serde::Deserialize;
@@ -131,6 +131,10 @@ fn controls() -> Vec<Question> {
     rows
 }
 
+fn matches_raw(actual: &[u32], expected: &[u32]) -> bool {
+    actual == expected
+}
+
 fn run(gpu: &Prober, label: &str, rows: &[Question]) {
     let start = Instant::now();
     let mut packed = Vec::with_capacity(rows.len() * 32);
@@ -145,9 +149,9 @@ fn run(gpu: &Prober, label: &str, rows: &[Question]) {
     let targets: Vec<_> = rows.iter().map(expected).collect();
     let reference: Vec<_> = rows.iter().map(oracle).collect();
     let mut warm = batch.run(&packed);
-    assert_eq!(warm, targets);
+    assert!(matches_raw(&warm, &targets));
     warm[0] ^= 1;
-    assert_ne!(warm, targets);
+    assert!(!matches_raw(&warm, &targets));
     let mut cpu = Vec::new();
     let mut roundtrip = Vec::new();
     let mut corrected = Vec::new();
@@ -158,7 +162,7 @@ fn run(gpu: &Prober, label: &str, rows: &[Question]) {
         let start = Instant::now();
         let mut results = batch.run(&packed);
         roundtrip.push(start.elapsed().as_nanos());
-        let raw_ok = results == targets;
+        let raw_ok = matches_raw(&results, &targets);
         for (result, q) in results.iter_mut().zip(rows) {
             if *result == FALLBACK {
                 *result = oracle(q);

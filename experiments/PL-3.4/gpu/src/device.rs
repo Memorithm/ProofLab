@@ -29,11 +29,8 @@ impl Prober {
         let info = adapter.get_info();
         if metal {
             assert_eq!(info.backend, wgpu::Backend::Metal);
-            assert!(matches!(
-                info.device_type,
-                wgpu::DeviceType::IntegratedGpu | wgpu::DeviceType::DiscreteGpu
-            ));
-            assert!(info.name.starts_with("Apple "));
+            assert_eq!(info.device_type, wgpu::DeviceType::IntegratedGpu);
+            assert!(info.name.starts_with("Apple M4"));
         } else {
             assert_eq!(info.backend, wgpu::Backend::Vulkan);
             assert_eq!(info.device_type, wgpu::DeviceType::Cpu);
