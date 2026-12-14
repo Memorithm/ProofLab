@@ -150,8 +150,11 @@ impl Bundle {
         if self.theorem == "pl34Goal"
             && self.formal.imports.is_empty()
             && body.assumptions == ["n : Nat"]
-            && (lines.clone().eq(["  exact Nat.add_comm _ _"])
-                || lines.clone().eq(["  exact Nat.mul_comm _ _"]))
+            && lines
+                .clone()
+                .next()
+                .is_some_and(super::search::allowed_lemma)
+            && lines.clone().nth(1).is_none()
         {
             return Ok(());
         }

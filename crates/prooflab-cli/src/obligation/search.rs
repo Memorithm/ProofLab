@@ -19,6 +19,10 @@ use super::{
 
 const ADD: &str = "exact Nat.add_comm _ _";
 const MUL: &str = "exact Nat.mul_comm _ _";
+const TWO_MUL: &str = "exact Nat.two_mul _";
+const MUL_TWO: &str = "exact Nat.mul_two _";
+const TWO_MUL_REV: &str = "exact (Nat.two_mul _).symm";
+const MUL_TWO_REV: &str = "exact (Nat.mul_two _).symm";
 const TIMEOUT_MS: u64 = 30_000;
 
 #[derive(Clone, Copy, Debug, Serialize, ValueEnum)]
@@ -26,15 +30,36 @@ const TIMEOUT_MS: u64 = 30_000;
 enum Order {
     RflFirst,
     CommFirst,
+    Structural,
 }
 
 impl Order {
-    fn scripts(self) -> [&'static str; 3] {
+    fn scripts(self, question: &Question) -> [&'static str; 3] {
         match self {
             Self::RflFirst => ["rfl", ADD, MUL],
             Self::CommFirst => [ADD, MUL, "rfl"],
+            Self::Structural => {
+                use NatBinOp::{Add, Mul};
+                use NatExpr::Bin;
+
+                match (question.left, question.right) {
+                    (Bin(Add, ..), Bin(Mul, ..)) => [TWO_MUL_REV, MUL_TWO_REV, "rfl"],
+                    (Bin(Mul, ..), Bin(Add, ..)) => [TWO_MUL, MUL_TWO, "rfl"],
+                    (Bin(Add, ..), Bin(Add, ..)) => [ADD, "rfl", MUL],
+                    (Bin(Mul, ..), Bin(Mul, ..)) => [MUL, "rfl", ADD],
+                    _ => Self::RflFirst.scripts(question),
+                }
+            }
         }
     }
+}
+
+// The declaration validator also runs when a stored proof is replayed.
+pub(super) fn allowed_lemma(line: &str) -> bool {
+    matches!(
+        line.strip_prefix("  "),
+        Some(ADD | MUL | TWO_MUL | MUL_TWO | TWO_MUL_REV | MUL_TWO_REV)
+    )
 }
 
 #[derive(Debug, Args)]
@@ -134,7 +159,12 @@ fn prepare(
     Ok(bundle)
 }
 
-fn search(args: &SearchArgs, claim: &Claim, report: &mut SearchReport) -> Result<(), String> {
+fn search(
+    args: &SearchArgs,
+    claim: &Claim,
+    queue: [&'static str; 3],
+    report: &mut SearchReport,
+) -> Result<(), String> {
     let payload = serde_json::to_vec(&report.probes).map_err(err_string)?;
     let observation = Observation::new(
         ObservationKind::SymbolicExperiment,
@@ -164,7 +194,7 @@ fn search(args: &SearchArgs, claim: &Claim, report: &mut SearchReport) -> Result
         &serde_json::to_vec(&trace).map_err(err_string)?,
     )?;
 
-    for script in args.order.scripts() {
+    for script in queue {
         if report.remaining == 0 {
             break;
         }
@@ -215,10 +245,11 @@ pub(crate) fn execute(args: &SearchArgs) -> Result<CliReport, String> {
         assumptions: vec!["n : Nat".into()],
         parents: vec![],
     });
+    let queue = args.order.scripts(&question);
     let plan = json!({
         "schema": "prooflab.nat-search.v1", "revision": args.revision,
         "claim": claim, "question": question, "input_sha256": hex32(&sha256_bytes(&bytes)),
-        "order": args.order, "queue": args.order.scripts(), "max_attempts": args.max_attempts,
+        "order": args.order, "queue": queue, "max_attempts": args.max_attempts,
         "timeout_ms": TIMEOUT_MS, "probe_count": 8, "imports": [], "allowed_axioms": []
     });
     fs::create_dir(&args.store).map_err(err_string)?;
@@ -255,7 +286,7 @@ pub(crate) fn execute(args: &SearchArgs) -> Result<CliReport, String> {
         }
     }
     if report.verdict == "pending" {
-        search(args, &claim, &mut report)?;
+        search(args, &claim, queue, &mut report)?;
     }
     persist(
         &args.store.join("result.json"),
@@ -267,4 +298,40 @@ pub(crate) fn execute(args: &SearchArgs) -> Result<CliReport, String> {
         search: Some(report),
         ..CliReport::default()
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_exact_single_lemma_lines_are_admitted() {
+        for lemma in [ADD, MUL, TWO_MUL, MUL_TWO, TWO_MUL_REV, MUL_TWO_REV] {
+            assert!(allowed_lemma(&format!("  {lemma}")));
+            assert!(!allowed_lemma(&format!("  {lemma}\n  sorry")));
+            assert!(!allowed_lemma(&format!("  {lemma} -- extra")));
+        }
+        assert!(!allowed_lemma("  exact Nat.mul_two n"));
+        assert!(!allowed_lemma("  exact (Nat.two_mul _).symm; sorry"));
+    }
+
+    #[test]
+    fn the_queue_depends_on_operators_only() {
+        let q = Question {
+            left: NatExpr::Bin(NatBinOp::Add, NatAtom::Var, NatAtom::Const(5)),
+            right: NatExpr::Bin(NatBinOp::Mul, NatAtom::Var, NatAtom::Const(3)),
+        };
+        assert_eq!(
+            Order::Structural.scripts(&q),
+            [TWO_MUL_REV, MUL_TWO_REV, "rfl"]
+        );
+        assert_eq!(Order::RflFirst.scripts(&q), ["rfl", ADD, MUL]);
+        assert_eq!(Order::CommFirst.scripts(&q), [ADD, MUL, "rfl"]);
+
+        let definition = Question {
+            left: NatExpr::Bin(NatBinOp::Add, NatAtom::Var, NatAtom::Const(0)),
+            right: NatExpr::Atom(NatAtom::Var),
+        };
+        assert_eq!(Order::Structural.scripts(&definition), ["rfl", ADD, MUL]);
+    }
 }

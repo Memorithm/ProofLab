@@ -50,7 +50,22 @@ nouvelle VM pour rejouer l'essai retenu sur l'addition.
   sur une seule ligne pour `pl34Goal (n : Nat)` sans import. Aucun texte
   de tactique n'est admis dans l'entrée JSON.
 
-Le [protocole](../experiments/PL-3.4/README.md) et le
+Le [protocole initial](../experiments/PL-3.4/README.md) et le
 [test](../scripts/check-search.sh) détaillent les quatre contrôles publics.
 Les essais ne mesurent ni la nouveauté mathématique ni la capacité à
 généraliser hors de ces contrôles.
+
+## Recherche guidée par les opérations
+
+L'option `--order structural` utilise les opérations des deux membres pour
+ordonner les trois essais. Pour le double, reprendre l'exemple ci-dessus
+avec `jq '.double'`, un répertoire neuf et cet ordre. Les reçus conservent
+la source exacte. Le profil de `pl34Goal` autorise aussi les applications
+de [Nat.two_mul et Nat.mul_two](https://github.com/leanprover/lean4/blob/v4.33.1/src/Init/Data/Nat/Basic.lean)
+dans les deux sens, sous les quatre formes fixes de la [liste autorisée](../crates/prooflab-cli/src/obligation/search.rs).
+Le profil reste limité à une seule ligne pour ces lemmes.
+
+Le [protocole complémentaire](../experiments/PL-3.4/STRUCTURAL.md) compare
+trois stratégies sur quatre énoncés. La nouvelle stratégie change les
+lemmes proposés. La comparaison porte donc sur la couverture à budget égal.
+La CI rejoue l'addition et le double sur une VM neuve avec des reçus distincts.

@@ -101,6 +101,7 @@ jobs:
     name: Lean
     outputs:
       receipt: ${{ steps.pin.outputs.receipt }}
+      double_receipt: ${{ steps.search.outputs.double_receipt }}
       search_receipt: ${{ steps.search.outputs.search_receipt }}
       archive: ${{ steps.pin.outputs.archive }}
     runs-on: ubuntu-latest
@@ -245,8 +246,9 @@ jobs:
             and ([.fep.attempts[].attempt] == ["fresh-fepSame", "fresh-fepDifferent"])
             and all(.fep.attempts[]; .verdict == "accepted" and .proof_id_hex != null)' \
             "$RUNNER_TEMP/fep-replay.json"
-      - name: Replay the script found after one rejected candidate
+      - name: Replay addition and doubling from separate receipts
         env:
+          DOUBLE_RECEIPT: ${{ needs.lean.outputs.double_receipt }}
           SEARCH_RECEIPT: ${{ needs.lean.outputs.search_receipt }}
         run: |
           set -euo pipefail
@@ -262,6 +264,17 @@ jobs:
           jq -e --arg digest "$SEARCH_RECEIPT" '.parent_receipt == $digest
             and .observed_axioms == [] and .input.theorem == "pl34Goal"
             and .input.claim.body.statement == "n + 3 = 3 + n"' "$store/attempts/fresh/record.json"
+          [[ "$DOUBLE_RECEIPT" =~ ^[0-9a-f]{64}$ ]]
+          store="$RUNNER_TEMP/producer/search/double-structural"
+          target/debug/prooflab replay-obligation --store "$store" --from try-1 \
+            --receipt "$DOUBLE_RECEIPT" --attempt fresh > "$RUNNER_TEMP/double-replay.json"
+          jq -e '.ok and .verification.verdict == "accepted" and .verification.proof_id_hex != null' \
+            "$RUNNER_TEMP/double-replay.json"
+          jq -e --arg digest "$DOUBLE_RECEIPT" '.parent_receipt == $digest
+            and .observed_axioms == [] and .input.theorem == "pl34Goal"
+            and .input.claim.body.statement == "n + n = 2 * n"
+            and .input.source == "theorem pl34Goal (n : Nat) : n + n = 2 * n := by\n  exact (Nat.two_mul _).symm\n"' \
+            "$store/attempts/fresh/record.json"
       - name: Retain the complete cross-VM replay
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
@@ -271,6 +284,7 @@ jobs:
             ${{ runner.temp }}/fep-replay.json
             ${{ runner.temp }}/producer/search/
             ${{ runner.temp }}/search-replay.json
+            ${{ runner.temp }}/double-replay.json
           if-no-files-found: error
       - name: Remove aggregate cgroup v2 subtree
         if: always()
