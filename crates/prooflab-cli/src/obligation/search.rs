@@ -1,4 +1,6 @@
 //! PL-3.4. One typed Nat equality, no user-supplied Lean or reference proofs.
+mod recovery;
+
 use std::fs;
 use std::path::PathBuf;
 use std::time::Instant;
@@ -121,6 +123,12 @@ pub struct SearchArgs {
     /// Independently retained checkpoint SHA-256 from a paused run.
     #[arg(long)]
     resume: Option<String>,
+    /// Emit an independent recovery receipt before each isolated attempt.
+    #[arg(long, conflicts_with_all = ["step", "resume", "recover"])]
+    journal: bool,
+    /// Recover one interrupted journalled attempt on the same Linux host.
+    #[arg(long, conflicts_with_all = ["step", "resume"])]
+    recover: Option<String>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -164,6 +172,8 @@ pub struct SearchReport {
     verdict: &'static str,
     probes: Vec<(u64, u64, u64)>,
     attempts: Vec<Trial>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    interrupted: Option<recovery::Interruption>,
     remaining: u8,
     #[serde(skip_serializing_if = "Option::is_none")]
     checkpoint_sha256: Option<String>,
@@ -208,7 +218,7 @@ fn prepare(
 
 fn bind(args: &SearchArgs, name: &str, bytes: &[u8]) -> Result<(), String> {
     let path = args.store.join(name);
-    if args.resume.is_none() {
+    if args.resume.is_none() && args.recover.is_none() {
         return persist(&path, bytes);
     }
     if read_bounded(&path, 1 << 20)? != bytes {
@@ -251,17 +261,25 @@ fn check_rejection(args: &SearchArgs, trial: &Trial, input: &Bundle) -> Result<(
         return Err("uncommitted or altered rejection".into());
     }
     let old: super::Record = serde_json::from_slice(&bytes).map_err(err_string)?;
+    if old.cpu_usec != trial.record.cpu_usec
+        || old.memory_peak_bytes != trial.record.memory_peak_bytes
+        || old.attempt != trial.record.attempt
+        || old.verdict != "rejected"
+    {
+        return Err("rejection mismatch".into());
+    }
+    check_context(&old, input)
+}
+
+fn check_context(old: &super::Record, input: &Bundle) -> Result<(), String> {
     let mut measurements = std::collections::BTreeMap::new();
     let runtime = super::runtime::Runtime::observe(input, &mut measurements).map_err(|e| e.1)?;
     let policy = super::TheoremAuditPolicy::new(&input.theorem, std::iter::empty::<&str>())
         .map_err(err_string)?;
     let job = runtime.job(input, &policy).map_err(|e| e.1)?;
     if old.schema != super::SCHEMA
-        || old.cpu_usec != trial.record.cpu_usec
-        || old.memory_peak_bytes != trial.record.memory_peak_bytes
-        || old.attempt != trial.record.attempt
         || old.input.as_ref() != Some(input)
-        || old.verdict != "rejected"
+        || runtime.lock.body.prooflab_revision != input.revision
         || old.proof_id.is_some()
         || old.observed.as_ref() != Some(&runtime.lock)
         || old.measurements != measurements
@@ -305,7 +323,20 @@ fn restore(
     {
         return Err("stale or inconsistent checkpoint".into());
     }
-    for (index, trial) in saved.attempts.into_iter().enumerate() {
+    restore_prefix(args, saved.attempts, claim, candidate, queue, report)?;
+    // Reserve this continuation before any new verification, even after a crash.
+    persist(&args.store.join(format!("used-{digest}")), b"consumed\n")
+}
+
+fn restore_prefix(
+    args: &SearchArgs,
+    attempts: Vec<Trial>,
+    claim: &Claim,
+    candidate: &ConjectureCandidate,
+    queue: &[String; 3],
+    report: &mut SearchReport,
+) -> Result<(), String> {
+    for (index, trial) in attempts.into_iter().enumerate() {
         if trial.script != queue[index]
             || trial.record.attempt != format!("try-{}", index + 1)
             || trial.record.verdict != "rejected"
@@ -318,8 +349,7 @@ fn restore(
         report.attempts.push(trial);
         report.remaining -= 1;
     }
-    // Reserve this continuation before any new verification, even after a crash.
-    persist(&args.store.join(format!("used-{digest}")), b"consumed\n")
+    Ok(())
 }
 
 fn search(
@@ -358,19 +388,28 @@ fn search(
         restore(args, receipt, claim, &candidate, &queue, report)?;
     }
 
-    for script in queue.into_iter().skip(report.attempts.len()) {
+    if let Some(receipt) = &args.recover {
+        recovery::restore(args, receipt, claim, &candidate, &queue, report)?;
+    }
+    let spent = usize::from(args.max_attempts - report.remaining);
+    for (index, script) in queue.into_iter().enumerate().skip(spent) {
         if report.remaining == 0 {
             break;
         }
         let input = prepare(claim, &candidate, &script, &args.revision)?;
         let destination = Destination {
             store: args.store.clone(),
-            attempt: format!("try-{}", report.attempts.len() + 1),
+            attempt: format!("try-{}", index + 1),
         };
         let start = Instant::now();
         let result = run("search-nat", &destination, None, |record| {
             record.input = Some(input);
-            record.execute(None)
+            record.execute_with(None, |prepared| {
+                if args.journal {
+                    recovery::arm(args, report, prepared).map_err(super::integrity)?;
+                }
+                Ok(())
+            })
         })?;
         let record = result.verification.ok_or("missing verification report")?;
         let next = match record.verdict.as_str() {
@@ -394,7 +433,11 @@ fn search(
             return Ok(());
         }
     }
-    report.verdict = "exhausted";
+    report.verdict = if report.interrupted.is_some() {
+        "incident"
+    } else {
+        "exhausted"
+    };
     Ok(())
 }
 
@@ -420,9 +463,11 @@ pub(crate) fn execute(args: &SearchArgs) -> Result<CliReport, String> {
         "order": args.order, "queue": queue, "max_attempts": args.max_attempts,
         "timeout_ms": TIMEOUT_MS, "probe_count": 8, "imports": [], "allowed_axioms": []
     });
-    if args.resume.is_none() {
+    if args.resume.is_none() && args.recover.is_none() {
         fs::create_dir(&args.store).map_err(err_string)?;
     }
+    let writer = fs::File::open(&args.store).map_err(err_string)?;
+    writer.try_lock().map_err(err_string)?;
     bind(args, "input.json", &bytes)?;
     bind(
         args,
@@ -433,6 +478,7 @@ pub(crate) fn execute(args: &SearchArgs) -> Result<CliReport, String> {
         verdict: "pending",
         probes: vec![],
         attempts: vec![],
+        interrupted: None,
         remaining: args.max_attempts,
         checkpoint_sha256: None,
         falsification: None,
@@ -459,7 +505,7 @@ pub(crate) fn execute(args: &SearchArgs) -> Result<CliReport, String> {
     }
     if report.verdict == "pending" {
         search(args, &claim, queue, &mut report)?;
-    } else if args.resume.is_some() {
+    } else if args.resume.is_some() || args.recover.is_some() {
         return Err("cannot resume a terminal probe result".into());
     }
     if report.verdict != "paused" {
