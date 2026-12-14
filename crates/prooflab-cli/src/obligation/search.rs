@@ -1,5 +1,6 @@
 //! PL-3.4. One typed Nat equality, no user-supplied Lean or reference proofs.
 mod chain;
+mod dynamic;
 mod recovery;
 
 use std::fs;
@@ -36,22 +37,15 @@ enum Order {
     Structural,
     Compose,
     Chain,
+    Dynamic,
 }
 
 impl Order {
-    fn scripts(self, question: &Question) -> [String; 3] {
+    fn fallback(self, question: &Question) -> [String; 3] {
         match self {
-            Self::Chain => {
-                let mut queue = Self::Compose.scripts(question);
-                if let Some(script) = chain::script(question.left, question.right) {
-                    if let Some(index) = queue.iter().position(|item| item == &script) {
-                        queue.swap(0, index);
-                    } else {
-                        queue.rotate_right(1);
-                        queue[0] = script;
-                    }
-                }
-                return queue;
+            Self::Dynamic | Self::Chain => {
+                let queue = Self::Compose.fallback(question);
+                return prioritize(queue, chain::script(question.left, question.right));
             }
             Self::Compose => {
                 if let (Some(left), Some(right)) = (reduce(question.left), reduce(question.right))
@@ -59,7 +53,7 @@ impl Order {
                 {
                     return ["rfl".into(), compose(left, right), ADD.into()];
                 }
-                return Self::Structural.scripts(question);
+                return Self::Structural.fallback(question);
             }
             Self::RflFirst => ["rfl", ADD, MUL],
             Self::CommFirst => [ADD, MUL, "rfl"],
@@ -78,6 +72,18 @@ impl Order {
         }
         .map(str::to_owned)
     }
+}
+
+fn prioritize(mut queue: [String; 3], script: Option<String>) -> [String; 3] {
+    if let Some(script) = script {
+        if let Some(index) = queue.iter().position(|item| item == &script) {
+            queue.swap(0, index);
+        } else {
+            queue.rotate_right(1);
+            queue[0] = script;
+        }
+    }
+    queue
 }
 
 // Each rule has the same target n. No Lean fragment comes from the input.
@@ -103,7 +109,7 @@ fn compose(left: &str, right: &str) -> String {
 
 // The declaration validator also runs when a stored proof is replayed.
 pub(super) fn admitted(statement: &str, line: &str) -> bool {
-    allowed_lemma(line) || chain::matches(statement, line)
+    allowed_lemma(line) || chain::matches(statement, line) || dynamic::matches(statement, line)
 }
 
 fn allowed_lemma(line: &str) -> bool {
@@ -479,13 +485,22 @@ pub(crate) fn execute(args: &SearchArgs) -> Result<CliReport, String> {
         assumptions: vec!["n : Nat".into()],
         parents: vec![],
     });
-    let queue = args.order.scripts(&question);
-    let plan = json!({
+    let graph = if matches!(args.order, Order::Dynamic) {
+        Some(dynamic::build(question.left, question.right).ok_or("graph limit exceeded")?)
+    } else {
+        None
+    };
+    let fallback = args.order.fallback(&question);
+    let queue = prioritize(fallback, graph.as_ref().and_then(dynamic::Graph::script));
+    let mut plan = json!({
         "schema": "prooflab.nat-search.v1", "revision": args.revision,
         "claim": claim, "question": question, "input_sha256": hex32(&sha256_bytes(&bytes)),
         "order": args.order, "queue": queue, "max_attempts": args.max_attempts,
         "timeout_ms": TIMEOUT_MS, "probe_count": 8, "imports": [], "allowed_axioms": []
     });
+    if let Some(graph) = graph {
+        plan["graph"] = serde_json::to_value(graph).map_err(err_string)?;
+    }
     if args.resume.is_none() && args.recover.is_none() {
         fs::create_dir(&args.store).map_err(err_string)?;
     }
@@ -575,9 +590,9 @@ mod tests {
         for left in sides {
             for right in sides {
                 let question = Question { left, right };
-                let scripts = Order::Compose.scripts(&question);
+                let scripts = Order::Compose.fallback(&question);
                 if left == right {
-                    assert_eq!(scripts, Order::Structural.scripts(&question));
+                    assert_eq!(scripts, Order::Structural.fallback(&question));
                 } else {
                     let line = format!("  {}", scripts[1]);
                     assert!(line.starts_with("  exact Eq.trans "));
@@ -598,16 +613,16 @@ mod tests {
             right: NatExpr::Bin(NatBinOp::Mul, NatAtom::Var, NatAtom::Const(3)),
         };
         assert_eq!(
-            Order::Structural.scripts(&q),
+            Order::Structural.fallback(&q),
             [TWO_MUL_REV, MUL_TWO_REV, "rfl"]
         );
-        assert_eq!(Order::RflFirst.scripts(&q), ["rfl", ADD, MUL]);
-        assert_eq!(Order::CommFirst.scripts(&q), [ADD, MUL, "rfl"]);
+        assert_eq!(Order::RflFirst.fallback(&q), ["rfl", ADD, MUL]);
+        assert_eq!(Order::CommFirst.fallback(&q), [ADD, MUL, "rfl"]);
 
         let definition = Question {
             left: NatExpr::Bin(NatBinOp::Add, NatAtom::Var, NatAtom::Const(0)),
             right: NatExpr::Atom(NatAtom::Var),
         };
-        assert_eq!(Order::Structural.scripts(&definition), ["rfl", ADD, MUL]);
+        assert_eq!(Order::Structural.fallback(&definition), ["rfl", ADD, MUL]);
     }
 }

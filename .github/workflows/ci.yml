@@ -103,6 +103,8 @@ jobs:
       receipt: ${{ steps.pin.outputs.receipt }}
       dev12: ${{ steps.dev12.outputs.replay }}
       chain1: ${{ steps.chain.outputs.chain1 }}
+      dynamic2: ${{ steps.dynamic.outputs.dynamic2 }}
+      dynamic5: ${{ steps.dynamic.outputs.dynamic5 }}
       chain6: ${{ steps.chain.outputs.chain6 }}
       double_receipt: ${{ steps.search.outputs.double_receipt }}
       compose_receipt: ${{ steps.search.outputs.compose_receipt }}
@@ -201,6 +203,20 @@ jobs:
           name: chain-diagnostics-${{ github.sha }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/pl3/chain/
           if-no-files-found: warn
+      - name: Compare fixed and dynamic graphs
+        id: dynamic
+        run: |
+          printf '%s\n' "$$" | sudo tee "$PROOFLAB_CGROUP_ROOT/manager/cgroup.procs" >/dev/null
+          export PROOFLAB_LAKE_BINARY="$(elan which lake)"
+          export PROOFLAB_LEAN_RUNTIME_ROOT="$(dirname "$(dirname "$PROOFLAB_LAKE_BINARY")")"
+          exec bash scripts/check-dynamic.sh
+      - name: Keep the dynamic diagnostics
+        if: failure() && steps.dynamic.outcome == 'failure'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: dynamic-diagnostics-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/pl3/dynamic/
+          if-no-files-found: warn
       - name: Run the frozen public DEV12 matrix
         id: dev12
         run: |
@@ -289,6 +305,8 @@ jobs:
           DOUBLE_RECEIPT: ${{ needs.lean.outputs.double_receipt }}
           DEV12: ${{ needs.lean.outputs.dev12 }}
           DIRECT: ${{ needs.lean.outputs.chain1 }}
+          DYNAMIC2: ${{ needs.lean.outputs.dynamic2 }}
+          DYNAMIC5: ${{ needs.lean.outputs.dynamic5 }}
           CHAIN: ${{ needs.lean.outputs.chain6 }}
           COMPOSE_RECEIPT: ${{ needs.lean.outputs.compose_receipt }}
           SEARCH_RECEIPT: ${{ needs.lean.outputs.search_receipt }}
@@ -361,6 +379,23 @@ jobs:
               and .input.theorem == "pl34Goal" and .input.claim.body.statement == $goal
             ' "$store/attempts/fresh/record.json"
           done
+          for id in 2 5; do
+            store="$RUNNER_TEMP/producer/dynamic/q$id-dynamic"
+            receipt="$DYNAMIC2"
+            goal="23 + (1 * n) = n + 23"
+            if [[ "$id" == 5 ]]; then
+              receipt="$DYNAMIC5"
+              goal="0 + (n * 41) = 1 * (41 * n)"
+            fi
+            [[ "$receipt" =~ ^[0-9a-f]{64}$ ]]
+            target/debug/prooflab replay-obligation --store "$store" --from try-1 \
+              --receipt "$receipt" --attempt fresh > "$store/replay.json"
+            jq -e '.ok and .verification.proof_id_hex != null' "$store/replay.json"
+            jq -e --arg digest "$receipt" --arg goal "$goal" '
+              .parent_receipt == $digest and .observed_axioms == [] and .verdict == "accepted"
+              and .input.theorem == "pl34Goal" and .input.claim.body.statement == $goal
+            ' "$store/attempts/fresh/record.json"
+          done
       - name: Retain the complete cross-VM replay
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
@@ -371,6 +406,7 @@ jobs:
             ${{ runner.temp }}/producer/search/
             ${{ runner.temp }}/producer/dev12/
             ${{ runner.temp }}/producer/chain/
+            ${{ runner.temp }}/producer/dynamic/
             ${{ runner.temp }}/search-replay.json
             ${{ runner.temp }}/double-replay.json
             ${{ runner.temp }}/compose-replay.json
