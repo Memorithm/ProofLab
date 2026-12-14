@@ -69,6 +69,7 @@ struct Score {
     timeouts: BTreeSet<usize>,
     incidents: BTreeSet<usize>,
     calls: usize,
+    missing_costs: usize,
     rejected: usize,
     cpu_usec: u64,
     peak_bytes: u64,
@@ -100,13 +101,20 @@ fn audit_trial(dir: &Path, plan: &Value, i: usize, trial: &Value, score: &mut Sc
     if accepted {
         assert_eq!(saved["observed_axioms"], json!([]));
     }
-    let cpu = record["cpu_usec"].as_u64().unwrap();
-    let peak = record["memory_peak_bytes"].as_u64().unwrap();
-    assert!(cpu > 0 && peak > 0);
     score.calls += 1;
     score.rejected += usize::from(record["verdict"] == "rejected");
-    score.cpu_usec += cpu;
-    score.peak_bytes = score.peak_bytes.max(peak);
+    let cpu = record["cpu_usec"].as_u64();
+    let peak = record["memory_peak_bytes"].as_u64();
+    if let (Some(cpu), Some(peak)) = (cpu, peak)
+        && cpu > 0
+        && peak > 0
+    {
+        score.cpu_usec += cpu;
+        score.peak_bytes = score.peak_bytes.max(peak);
+    } else {
+        eprintln!("DEV12 incomplete measurement {record}");
+        score.missing_costs += 1;
+    }
     score.wall_ms += trial["wall_ms"].as_u64().unwrap();
 }
 
@@ -147,7 +155,10 @@ fn audit_outcome(id: usize, plan: &Value, result: &Value, score: &mut Score) {
 fn run(root: &Path, revision: &str, id: usize, order: &str, q: &Value, score: &mut Score) {
     let input = root.join(format!("q{id}.json"));
     let dir = root.join(format!("q{id}-{order}"));
+    // Cargo starts integration tests in the package, Lean needs the Lake root.
+    let workspace = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let output = Command::new(env!("CARGO_BIN_EXE_prooflab"))
+        .current_dir(workspace)
         .args(["search-nat", "--input"])
         .arg(&input)
         .arg("--store")
@@ -189,6 +200,7 @@ fn paired_searches() {
     let revision = std::env::var("PROOFLAB_TEST_REVISION").unwrap();
     let root = PathBuf::from(std::env::var_os("PROOFLAB_LOG_DIR").unwrap()).join("dev12");
     fs::create_dir(&root).unwrap();
+    let root = root.canonicalize().unwrap();
     let mut scores = BTreeMap::<&str, Score>::new();
     for (i, question) in questions().iter().enumerate() {
         let id = i + 1;
@@ -212,5 +224,8 @@ fn paired_searches() {
     let report = json!({"revision": revision, "dev12_sha256": SHA, "rows": rows});
     let path = root.join("report.json");
     fs::write(path, serde_json::to_vec_pretty(&report).unwrap()).unwrap();
-    assert!(scores.values().all(|s| s.incidents.is_empty()));
+    for score in scores.values() {
+        assert_eq!(score.missing_costs, 0);
+        assert!(score.incidents.is_empty());
+    }
 }
