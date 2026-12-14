@@ -98,8 +98,7 @@ enregistré avec du budget disponible. Répéter `--step` lors de la reprise
 pour s'arrêter au rejet suivant. Le reçu engage le plan, les essais et leurs
 durées. La reprise recalcule les sondes, les scripts, les tâches, les versions
 et le solde. Une tentative supplémentaire ou un reçu déjà consommé bloque
-la reprise. Une panne en cours de vérification ou après réservation exige
-une inspection manuelle. Aucune récupération automatique de ce cas.
+la reprise. Ce mode de pause ne couvre pas une panne en plein essai.
 
 Le [protocole](../experiments/PL-3.4/COMPOSITION.md) précise les contrôles
 et le rejeu indépendant du second essai.
@@ -126,3 +125,28 @@ du [contrôle de ressources](../experiments/PL-3.4/RESOURCES.md). Le temps CPU
 est la somme des essais, le pic est leur maximum. Sans lancement, ce total
 est nul et le pic vaut `null`. Ne pas additionner des pics mémoire ni tirer
 de classement de ces exemples de développement.
+
+## Interruption du superviseur en cours de vérification
+
+Le mode Linux `--journal` s'utilise seul, sans `--step` ni `--resume`.
+Pour chaque essai, il écrit le préfixe et la tâche préparée avant le
+lancement, puis émet sur la sortie d'erreur `PL34_JOURNAL try-N SHA256`.
+Conserver ce flux indépendamment du magasin. Après arrêt brutal, reprendre
+la commande initiale à l'identique en remplaçant `--journal` par
+`--recover SHA256` avec le dernier reçu externe. Le magasin est réservé
+à un seul écrivain de confiance. Voir le [test exécutable](../scripts/check-interruption.sh).
+
+La récupération exige le même démarrage Linux, le même répertoire cgroup,
+un groupe résiduel vide du processus, la source temporaire exacte et une
+réservation d'essai vide. Elle vérifie les rejets précédents, le plan, les
+sondes et l'environnement avant de réserver une seule récupération.
+Les restes du cgroup et la source sont conservés pour inspection. Le banc
+archive la source et retire le groupe vide après validation.
+
+Le champ `interrupted` est distinct des essais terminés dans `attempts`.
+L'essai perdu consomme une place et ne reçoit ni verdict Lean ni coût
+inventé. Une réussite ultérieure exige sa propre preuve vérifiée. Sans
+succès après épuisement, le bilan est `incident`. Une nouvelle interruption,
+un journal incomplet, une preuve en cours de publication ou l'absence des
+traces requises demandent une inspection manuelle. Le [protocole](../experiments/PL-3.4/INTERRUPTION.md)
+ne couvre ni redémarrage de machine ni perte du disque.

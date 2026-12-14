@@ -197,3 +197,5 @@ done
 jq -es 'length == 16 and ([.[].calls] | add) == 23
   and all(.[] | select(.verdict == "falsified");
     .calls == 0 and .cpu_usec == 0 and .memory_peak_bytes == null)' "$out/resources.jsonl"
+
+bash scripts/check-interruption.sh

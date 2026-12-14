@@ -21,7 +21,7 @@ fn isolation(error: impl std::fmt::Display) -> Fault {
     ("isolation_unavailable", error.to_string())
 }
 
-fn location(key: &str) -> Checked<PathBuf> {
+pub(super) fn location(key: &str) -> Checked<PathBuf> {
     let path = std::env::var_os(key)
         .filter(|s| !s.is_empty())
         .ok_or_else(|| isolation(format!("missing {key}")))?;

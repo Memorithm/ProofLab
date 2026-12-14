@@ -131,6 +131,14 @@ impl Record {
     }
 
     fn execute(&mut self, original: Option<&Record>) -> Checked<ProofArtifact> {
+        self.execute_with(original, |_| Ok(()))
+    }
+
+    fn execute_with(
+        &mut self,
+        original: Option<&Record>,
+        before: impl FnOnce(&Self) -> Checked<()>,
+    ) -> Checked<ProofArtifact> {
         let input = self
             .input
             .as_ref()
@@ -154,6 +162,7 @@ impl Record {
                 return Err(("policy_drift", "job or axiom policy changed".into()));
             }
         }
+        before(self)?;
         let result = runtime.verify(input, &job)?;
         let proof = self.classify(result)?;
         if let Some(old) = original
