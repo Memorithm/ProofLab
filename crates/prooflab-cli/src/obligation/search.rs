@@ -289,7 +289,11 @@ fn restore(
     }
     let saved: Checkpoint = serde_json::from_slice(&bytes).map_err(err_string)?;
     let count = saved.attempts.len();
-    let finished = args.store.join("result.json").try_exists().map_err(err_string)?;
+    let finished = args
+        .store
+        .join("result.json")
+        .try_exists()
+        .map_err(err_string)?;
     let attempts = fs::read_dir(args.store.join("attempts")).map_err(err_string)?;
     if saved.plan_sha256 != plan_digest(args)?
         || count == 0

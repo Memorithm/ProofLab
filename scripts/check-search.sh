@@ -150,3 +150,25 @@ printf 'PL-3.4 composition: continuous = resumed, rejected then accepted, 0 rema
 if [[ -n "${GITHUB_OUTPUT:-}" ]]; then
   echo "compose_receipt=$compose" >> "$GITHUB_OUTPUT"
 fi
+
+# A second pause must retain both previous rejections and end at the cap.
+more=()
+for index in 1 2 3; do
+  rc=0
+  target/debug/prooflab search-nat --input "$out/double.json" --store "$out/chain" \
+    --revision "$PROOFLAB_TEST_REVISION" --order rfl-first --step "${more[@]}" \
+    > "$out/step-$index.json" || rc=$?
+  test "$rc" = 1
+  jq -e --argjson n "$index" '.search | (.attempts|length) == $n and .remaining == 3-$n
+    and all(.attempts[]; .record.verdict == "rejected")' "$out/step-$index.json"
+  if [[ "$index" != 3 ]]; then
+    next=$(jq -er '.search | select(.verdict == "paused") | .checkpoint_sha256' "$out/step-$index.json")
+    more=(--resume "$next")
+  fi
+done
+jq -e --slurpfile first "$out/step-1.json" --slurpfile second "$out/step-2.json" '
+  .verdict == "exhausted" and .remaining == 0 and .checkpoint_sha256 == null
+  and .attempts[:1] == $first[0].search.attempts and .attempts[:2] == $second[0].search.attempts' \
+  "$out/chain/result.json"
+test ! -e "$out/chain/attempts/try-4"
+printf 'PL-3.4 chained resume: paused, paused, exhausted\n'
