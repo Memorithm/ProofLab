@@ -153,7 +153,7 @@ impl Bundle {
             && lines
                 .clone()
                 .next()
-                .is_some_and(super::search::allowed_lemma)
+                .is_some_and(|line| super::search::admitted(&body.statement, line))
             && lines.clone().nth(1).is_none()
         {
             return Ok(());

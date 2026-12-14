@@ -172,3 +172,34 @@ Les quatre réfutations communes ne comptent pas parmi les huit cibles.
 Chaque dossier `qN-ordre` conserve le plan, les sondes, les diagnostics et
 les reçus. Le rejeu de la question 7 pour `compose`, si elle est acceptée,
 est archivé séparément sur une VM neuve. Ces contrôles ne valident pas C.
+
+## Sélection directe et chaînes de lemmes
+
+L'ordre `chain` ajoute une recherche en largeur sur 20 expressions et
+18 égalités orientables dans les deux sens. Les six réductions de base
+utilisent les éléments neutres de l'addition et de la multiplication,
+ou le zéro absorbant. Deux enveloppes sont possibles pour chaque membre
+de départ, `0 + (…)` et `1 * (…)`. Le format `Nested` représente
+`a op (b op c)` avec les champs ordonnés opération externe, a, opération
+interne, b, c. Les deux opérations sont vérifiées séparément sur les sondes.
+Les formes historiques conservent leur encodage canonique. Les utilisateurs
+Rust qui examinent exhaustivement `NatExpr` doivent ajouter le nouveau cas.
+
+Une arête peut suffire. Sinon, le générateur emploie la symétrie et la
+transitivité jusqu'à quatre applications de lemmes. La longueur minimale
+concerne uniquement ce graphe. Le premier script proposé est suivi de deux
+essais de secours tirés de `compose`. En l'absence de chemin, l'ordre
+`compose` est conservé. Le noyau vérifie chaque proposition isolément.
+
+Sur un poste de vérification préparé comme en CI, avec un magasin neuf,
+utiliser le sixième cas du [protocole](../experiments/PL-3.4/CHAIN.md).
+
+```bash
+sed -n '6p' experiments/PL-3.4/chain.jsonl > chain6.json
+target/debug/prooflab search-nat --input chain6.json --store chain6-run \
+  --revision "${PROOFLAB_TEST_REVISION:?}" --order chain --max-attempts 1
+```
+
+Le contrôle séparé archive les reçus de la sélection directe et des chaînes.
+Le cas 11 de DEV12 a guidé le développement. Il ne peut donc pas servir
+à établir une capacité de généralisation de ce nouvel ordre.

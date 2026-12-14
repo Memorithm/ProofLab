@@ -102,6 +102,8 @@ jobs:
     outputs:
       receipt: ${{ steps.pin.outputs.receipt }}
       dev12: ${{ steps.dev12.outputs.replay }}
+      chain1: ${{ steps.chain.outputs.chain1 }}
+      chain6: ${{ steps.chain.outputs.chain6 }}
       double_receipt: ${{ steps.search.outputs.double_receipt }}
       compose_receipt: ${{ steps.search.outputs.compose_receipt }}
       search_receipt: ${{ steps.search.outputs.search_receipt }}
@@ -185,6 +187,20 @@ jobs:
           export PROOFLAB_LAKE_BINARY="$(elan which lake)"
           export PROOFLAB_LEAN_RUNTIME_ROOT="$(dirname "$(dirname "$PROOFLAB_LAKE_BINARY")")"
           exec bash scripts/check-search.sh
+      - name: Check direct and multi-lemma Nat proofs
+        id: chain
+        run: |
+          printf '%s\n' "$$" | sudo tee "$PROOFLAB_CGROUP_ROOT/manager/cgroup.procs" >/dev/null
+          export PROOFLAB_LAKE_BINARY="$(elan which lake)"
+          export PROOFLAB_LEAN_RUNTIME_ROOT="$(dirname "$(dirname "$PROOFLAB_LAKE_BINARY")")"
+          exec bash scripts/check-chain.sh
+      - name: Keep the chain diagnostics
+        if: failure() && steps.chain.outcome == 'failure'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: chain-diagnostics-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/pl3/chain/
+          if-no-files-found: warn
       - name: Run the frozen public DEV12 matrix
         id: dev12
         run: |
@@ -272,6 +288,8 @@ jobs:
         env:
           DOUBLE_RECEIPT: ${{ needs.lean.outputs.double_receipt }}
           DEV12: ${{ needs.lean.outputs.dev12 }}
+          DIRECT: ${{ needs.lean.outputs.chain1 }}
+          CHAIN: ${{ needs.lean.outputs.chain6 }}
           COMPOSE_RECEIPT: ${{ needs.lean.outputs.compose_receipt }}
           SEARCH_RECEIPT: ${{ needs.lean.outputs.search_receipt }}
         run: |
@@ -326,6 +344,23 @@ jobs:
               and .verdict == "accepted" and .input.theorem == "pl34Goal"
               and .input.claim.body.statement == "0 + n = n * 1"' "$store/attempts/fresh/record.json"
           fi
+          for id in 1 6; do
+            store="$RUNNER_TEMP/producer/chain/q$id"
+            receipt="$DIRECT"
+            goal="1 * n = n"
+            if [[ "$id" == 6 ]]; then
+              receipt="$CHAIN"
+              goal="0 + (1 * n) = 1 * (0 + n)"
+            fi
+            [[ "$receipt" =~ ^[0-9a-f]{64}$ ]]
+            target/debug/prooflab replay-obligation --store "$store" --from try-1 \
+              --receipt "$receipt" --attempt fresh > "$store/replay.json"
+            jq -e '.ok and .verification.proof_id_hex != null' "$store/replay.json"
+            jq -e --arg digest "$receipt" --arg goal "$goal" '
+              .parent_receipt == $digest and .observed_axioms == [] and .verdict == "accepted"
+              and .input.theorem == "pl34Goal" and .input.claim.body.statement == $goal
+            ' "$store/attempts/fresh/record.json"
+          done
       - name: Retain the complete cross-VM replay
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
@@ -335,6 +370,7 @@ jobs:
             ${{ runner.temp }}/fep-replay.json
             ${{ runner.temp }}/producer/search/
             ${{ runner.temp }}/producer/dev12/
+            ${{ runner.temp }}/producer/chain/
             ${{ runner.temp }}/search-replay.json
             ${{ runner.temp }}/double-replay.json
             ${{ runner.temp }}/compose-replay.json
