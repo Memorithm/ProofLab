@@ -150,3 +150,25 @@ succès après épuisement, le bilan est `incident`. Une nouvelle interruption,
 un journal incomplet, une preuve en cours de publication ou l'absence des
 traces requises demandent une inspection manuelle. Le [protocole](../experiments/PL-3.4/INTERRUPTION.md)
 ne couvre ni redémarrage de machine ni perte du disque.
+
+## DEV12, comparaison publique de développement
+
+Le [protocole figé](../experiments/PL-3.4/DEV12.md) décrit les douze questions,
+la rotation et les critères. Le [banc Rust](../crates/prooflab-cli/tests/dev12.rs)
+transmet uniquement une paire d'arbres au chercheur. Les quatre ordres
+sont ceux de la révision précédant la sélection. Aucun jeu réservé n'est ouvert.
+
+Dans l'environnement de CI isolé, avec les mêmes variables que pour
+`scripts/check-search.sh` et un dossier de journaux neuf, exécuter
+
+```bash
+cargo +1.98.1 test --locked -p prooflab-cli --test dev12 -- --include-ignored --nocapture
+jq '.rows[]' "$PROOFLAB_LOG_DIR/dev12/report.json"
+```
+
+Le rapport de l'archive Lean liste les indices de 1 à 12 pour chaque issue.
+Les gains et pertes portent sur les acceptations par rapport à `rfl-first`.
+Les quatre réfutations communes ne comptent pas parmi les huit cibles.
+Chaque dossier `qN-ordre` conserve le plan, les sondes, les diagnostics et
+les reçus. Le rejeu de la question 7 pour `compose`, si elle est acceptée,
+est archivé séparément sur une VM neuve. Ces contrôles ne valident pas C.
