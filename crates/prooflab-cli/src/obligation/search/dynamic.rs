@@ -88,7 +88,7 @@ fn expand(graph: &mut Graph, node: NatExpr) -> Option<()> {
             for (next, proof) in binary(inner, b, c) {
                 let to = match next {
                     Atom(x) => Bin(outer, a, x),
-                    Bin(op, x, y) => Nested(outer, a, op, x, y),
+                    Bin(op, left, right) => Nested(outer, a, op, left, right),
                     _ => return None,
                 };
                 let context = format!("fun x : Nat => {} {} x", atom(a), sign(outer));
