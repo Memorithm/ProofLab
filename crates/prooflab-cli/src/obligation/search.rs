@@ -257,6 +257,8 @@ fn check_rejection(args: &SearchArgs, trial: &Trial, input: &Bundle) -> Result<(
         .map_err(err_string)?;
     let job = runtime.job(input, &policy).map_err(|e| e.1)?;
     if old.schema != super::SCHEMA
+        || old.cpu_usec != trial.record.cpu_usec
+        || old.memory_peak_bytes != trial.record.memory_peak_bytes
         || old.attempt != trial.record.attempt
         || old.input.as_ref() != Some(input)
         || old.verdict != "rejected"

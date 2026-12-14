@@ -235,6 +235,7 @@ mod tests {
 
     fn accepted(stdout: &str) -> LeanProcessResult {
         LeanProcessResult {
+            usage: crate::CgroupUsage::default(),
             accepted: true,
             exit_code: Some(0),
             termination: ProcessTermination::Exited,

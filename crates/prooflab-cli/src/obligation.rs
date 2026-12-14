@@ -70,6 +70,10 @@ pub struct ReplayArgs {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AttemptReport {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    cpu_usec: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    memory_peak_bytes: Option<u64>,
     pub attempt: String,
     pub receipt_sha256: String,
     pub verdict: String,
@@ -80,6 +84,10 @@ pub struct AttemptReport {
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Record {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    cpu_usec: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    memory_peak_bytes: Option<u64>,
     schema: String,
     attempt: String,
     parent_receipt: Option<String>,
@@ -102,6 +110,8 @@ const SCHEMA: &str = "prooflab.isolated-attempt.v1";
 impl Record {
     fn new(attempt: &str, parent_receipt: Option<String>) -> Self {
         Self {
+            cpu_usec: None,
+            memory_peak_bytes: None,
             schema: SCHEMA.into(),
             attempt: attempt.into(),
             parent_receipt,
@@ -155,6 +165,8 @@ impl Record {
     }
 
     fn classify(&mut self, outcome: EvidenceVerificationOutcome) -> Checked<ProofArtifact> {
+        self.cpu_usec = outcome.process.usage.cpu_usec;
+        self.memory_peak_bytes = outcome.process.usage.memory_peak_bytes;
         self.stdout = outcome.process.stdout;
         self.stderr = outcome.process.stderr;
         self.kernel = Some(outcome.kernel_result.clone());
@@ -323,6 +335,8 @@ fn run(
         command: command.into(),
         ok: record.verdict == "accepted",
         verification: Some(AttemptReport {
+            cpu_usec: record.cpu_usec,
+            memory_peak_bytes: record.memory_peak_bytes,
             attempt: record.attempt,
             receipt_sha256: hex32(&sha256_bytes(&bytes)),
             verdict: record.verdict,
