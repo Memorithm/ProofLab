@@ -79,12 +79,12 @@ fn read(path: &Path) -> Value {
     serde_json::from_slice(&fs::read(path).unwrap()).unwrap()
 }
 
-fn audit_trial(store: &Path, plan: &Value, i: usize, trial: &Value, score: &mut Score) {
+fn audit_trial(dir: &Path, plan: &Value, i: usize, trial: &Value, score: &mut Score) {
     let attempt = format!("try-{}", i + 1);
     let record = &trial["record"];
     assert_eq!(record["attempt"], attempt);
     assert_eq!(trial["script"], plan["queue"][i]);
-    let path = store.join("attempts").join(attempt).join("record.json");
+    let path = dir.join("attempts").join(attempt).join("record.json");
     let bytes = fs::read(path).unwrap();
     assert_eq!(record["receipt_sha256"], digest(&bytes));
     let saved: Value = serde_json::from_slice(&bytes).unwrap();
@@ -146,19 +146,19 @@ fn audit_outcome(id: usize, plan: &Value, result: &Value, score: &mut Score) {
 
 fn run(root: &Path, revision: &str, id: usize, order: &str, q: &Value, score: &mut Score) {
     let input = root.join(format!("q{id}.json"));
-    let store = root.join(format!("q{id}-{order}"));
+    let dir = root.join(format!("q{id}-{order}"));
     let output = Command::new(env!("CARGO_BIN_EXE_prooflab"))
         .args(["search-nat", "--input"])
         .arg(&input)
         .arg("--store")
-        .arg(&store)
+        .arg(&dir)
         .args(["--order", order, "--max-attempts", "3"])
         .args(["--revision", revision])
         .output()
         .unwrap();
-    fs::write(store.with_extension("stdout"), &output.stdout).unwrap();
-    fs::write(store.with_extension("stderr"), &output.stderr).unwrap();
-    let plan = read(&store.join("plan.json"));
+    fs::write(dir.with_extension("stdout"), &output.stdout).unwrap();
+    fs::write(dir.with_extension("stderr"), &output.stderr).unwrap();
+    let plan = read(&dir.join("plan.json"));
     assert_eq!(plan["revision"], revision);
     assert_eq!(plan["question"], *q);
     assert_eq!(plan["order"], order);
@@ -168,7 +168,7 @@ fn run(root: &Path, revision: &str, id: usize, order: &str, q: &Value, score: &m
     assert_eq!(plan["imports"], json!([]));
     assert_eq!(plan["allowed_axioms"], json!([]));
     assert_eq!(plan["input_sha256"], digest(&fs::read(input).unwrap()));
-    let result = read(&store.join("result.json"));
+    let result = read(&dir.join("result.json"));
     let cli: Value = serde_json::from_slice(&output.stdout).unwrap();
     assert_eq!(cli["search"], result);
     assert_eq!(cli["ok"], output.status.success());
@@ -177,7 +177,7 @@ fn run(root: &Path, revision: &str, id: usize, order: &str, q: &Value, score: &m
     let trials = result["attempts"].as_array().unwrap();
     assert!(trials.len() <= 3);
     for (i, trial) in trials.iter().enumerate() {
-        audit_trial(&store, &plan, i, trial, score);
+        audit_trial(&dir, &plan, i, trial, score);
     }
     audit_outcome(id, &plan, &result, score);
     println!("DEV12 q{id} {order} {} {}", result["verdict"], trials.len());
